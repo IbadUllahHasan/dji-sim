@@ -40,7 +40,10 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var showAxes by mutableStateOf(false)
 
-    private var remote: Axes? = null
+    /** Latest raw stick sample from the controller, before the sideways fixes. */
+    var liveRemote by mutableStateOf(Axes.center())
+        private set
+
     private var remoteAtMs: Long? = null
     private var nowMs by mutableLongStateOf(0L)
 
@@ -50,11 +53,12 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
     fun onLink(next: LinkPhase, axes: Axes, atMs: Long) {
         phase = next
         if (next is LinkPhase.Connected && atMs > 0L) {
-            remote = axes
+            liveRemote = axes
             remoteAtMs = atMs
             pace = Pace.LIVE
+            shown = axisMap.apply(axes)
         } else {
-            remote = null
+            liveRemote = Axes.center()
             remoteAtMs = null
             pace = Pace.SILENT
         }
@@ -63,7 +67,7 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
     fun frame(dtSeconds: Float, now: Long = System.currentTimeMillis()) {
         nowMs = now
         val age = remoteAtMs?.let { now - it }
-        val choice = Controls.choose(remote, age, touch)
+        val choice = Controls.choose(if (remoteAtMs != null) liveRemote else null, age, touch)
         pace = choice.pace
         val corrected = if (choice.origin == StickOrigin.REMOTE) axisMap.apply(choice.axes) else choice.axes
         shown = corrected
@@ -104,7 +108,11 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
     fun updateMap(next: AxisMap) {
         axisMap = next
         saveMap(next)
+        if (remoteDriving) shown = next.apply(liveRemote)
     }
+
+    /** What the on-screen knobs draw. Remote knobs use the same fixes as the aircraft. */
+    fun sticksOnScreen(): Axes = if (remoteDriving) axisMap.apply(liveRemote) else touch
 
     private fun loadMap(): AxisMap = AxisMap(
         invertLeftX = prefs.getBoolean("ilx", false),

@@ -70,6 +70,41 @@ class AircraftTest {
     }
 
     @Test
+    fun fullSticksReachTheirCapsTogether() {
+        val dt = 0.02f
+        var move = AircraftState.start().copy(y = 5f)
+        var turn = AircraftState.start().copy(y = 5f)
+        var climb = AircraftState.start().copy(y = 5f)
+        repeat(20) {
+            move = Aircraft.step(move, FlightCommand(pitch = 1f, mode = SpeedMode.NORMAL), dt)
+            turn = Aircraft.step(turn, FlightCommand(yaw = 1f, mode = SpeedMode.NORMAL), dt)
+            climb = Aircraft.step(climb, FlightCommand(climb = 1f, mode = SpeedMode.NORMAL), dt)
+        }
+        val moveFrac = hypot(move.vx, move.vz) / 10f
+        val turnFrac = turn.yawRate / 60f
+        val climbFrac = climb.vy / 3f
+        assertTrue("move $moveFrac", moveFrac > 0.8f)
+        assertTrue("turn $turnFrac", turnFrac > 0.8f)
+        assertTrue("climb $climbFrac", climbFrac > 0.8f)
+        val spread = maxOf(moveFrac, turnFrac, climbFrac) - minOf(moveFrac, turnFrac, climbFrac)
+        assertTrue("move $moveFrac turn $turnFrac climb $climbFrac", spread < 0.15f)
+    }
+
+    @Test
+    fun sportAndCineReachFullStickInTheSameTime() {
+        val dt = 0.02f
+        var sport = AircraftState.start().copy(y = 5f)
+        var cine = AircraftState.start().copy(y = 5f)
+        repeat(20) {
+            sport = Aircraft.step(sport, FlightCommand(pitch = 1f, mode = SpeedMode.SPORT), dt)
+            cine = Aircraft.step(cine, FlightCommand(pitch = 1f, mode = SpeedMode.CINE), dt)
+        }
+        val sportFrac = hypot(sport.vx, sport.vz) / 16f
+        val cineFrac = hypot(cine.vx, cine.vz) / 6f
+        assertTrue(kotlin.math.abs(sportFrac - cineFrac) < 0.1f)
+    }
+
+    @Test
     fun sportCoversMoreGroundThanCine() {
         val sport = fly(SpeedMode.SPORT)
         val cine = fly(SpeedMode.CINE)

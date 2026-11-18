@@ -12,16 +12,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -45,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -57,6 +60,7 @@ import kotlin.math.PI
 import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.tan
@@ -99,12 +103,13 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit) {
                     color = Ink,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                val sticks = model.sticksOnScreen()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     StickPad(
                         enabled = !model.remoteDriving,
                         label = "Left  up/down and turn",
-                        horizontal = model.shown.leftX,
-                        vertical = model.shown.leftY,
+                        horizontal = sticks.leftX,
+                        vertical = sticks.leftY,
                         onChange = { x, y ->
                             model.onTouch(model.touch.copy(leftX = x, leftY = y))
                         },
@@ -114,8 +119,8 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit) {
                     StickPad(
                         enabled = !model.remoteDriving,
                         label = "Right  move",
-                        horizontal = model.shown.rightX,
-                        vertical = model.shown.rightY,
+                        horizontal = sticks.rightX,
+                        vertical = sticks.rightY,
                         onChange = { x, y ->
                             model.onTouch(model.touch.copy(rightX = x, rightY = y))
                         },
@@ -132,6 +137,7 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LinkBar(model: YardViewModel, onConnect: () -> Unit) {
     Column(
@@ -143,13 +149,19 @@ private fun LinkBar(model: YardViewModel, onConnect: () -> Unit) {
         Text(
             "Bottom USB-C, data cable, phone as host. Leave the clamp cable unplugged.",
             color = Color.White,
+            style = MaterialTheme.typography.bodySmall,
         )
-        Row(
-            Modifier.padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Text(
+            linkWords(model.phase, model.pace),
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(linkWords(model.phase, model.pace), color = Color.White, fontWeight = FontWeight.SemiBold)
             Button(onClick = onConnect) { Text("Connect") }
             TextButton(onClick = { model.showAxes = true }) { Text("Fix sticks") }
         }
@@ -252,14 +264,13 @@ private fun StickPad(
                     },
                 ),
         ) {
-            Box(Modifier.fillMaxSize()) {
-                Box(
-                    Modifier
-                        .align(Alignment.Center)
-                        .offset(x = (horizontal * 40f).dp, y = (-vertical * 40f).dp)
-                        .size(36.dp)
-                        .background(Color.White, CircleShape),
-                )
+            Canvas(Modifier.fillMaxSize()) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val travel = min(size.width, size.height) / 2f - 20.dp.toPx()
+                val knob = Offset(cx + horizontal * travel, cy - vertical * travel)
+                drawLine(Color.White.copy(alpha = 0.7f), Offset(cx, cy), knob, strokeWidth = 4f)
+                drawCircle(Color.White, radius = 18.dp.toPx(), center = knob)
             }
         }
     }
@@ -267,9 +278,17 @@ private fun StickPad(
 
 @Composable
 private fun AxisDialog(map: AxisMap, onChange: (AxisMap) -> Unit, onClose: () -> Unit) {
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
     Dialog(onDismissRequest = onClose) {
         Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF1C242B)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text("If a stick feels backwards", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Toggle("Left stick sideways is backwards", map.invertLeftX) { onChange(map.copy(invertLeftX = it)) }
                 Toggle("Left stick up and down is backwards", map.invertLeftY) { onChange(map.copy(invertLeftY = it)) }
@@ -289,7 +308,7 @@ private fun AxisDialog(map: AxisMap, onChange: (AxisMap) -> Unit, onClose: () ->
 private fun Toggle(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = checked, onCheckedChange = onChecked)
-        Text(label, color = Color.White)
+        Text(label, color = Color.White, modifier = Modifier.weight(1f))
     }
 }
 
@@ -346,7 +365,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCamera(state: A
 
     fun line(a: Offset?, b: Offset?, color: Color, stroke: Float) {
         if (a == null || b == null) return
-        drawLine(color, a, b, strokeWidth = stroke)
+        val margin = max(width, height)
+        fun near(p: Offset) = p.x in -margin..width + margin && p.y in -margin..height + margin
+        if (!near(a) && !near(b)) return
+        val aa = Offset(a.x.coerceIn(-margin, width + margin), a.y.coerceIn(-margin, height + margin))
+        val bb = Offset(b.x.coerceIn(-margin, width + margin), b.y.coerceIn(-margin, height + margin))
+        drawLine(color, aa, bb, strokeWidth = stroke)
     }
 
     val grid = Color(0xFF1E2A22).copy(alpha = 0.35f)
@@ -382,7 +406,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCamera(state: A
     for ((px, pz) in poles) {
         line(project(px, 0f, pz), project(px, 3.2f, pz), Pole, 4f)
         val cap = project(px, 3.2f, pz)
-        if (cap != null) drawCircle(Pole, radius = 7f, center = cap)
+        if (cap != null && cap.x in -20f..width + 20f && cap.y in -20f..height + 20f) {
+            drawCircle(Pole, radius = 7f, center = cap)
+        }
     }
 
     drawLine(Color.White.copy(alpha = 0.9f), Offset(width / 2f - 14f, height / 2f), Offset(width / 2f + 14f, height / 2f), 2f)

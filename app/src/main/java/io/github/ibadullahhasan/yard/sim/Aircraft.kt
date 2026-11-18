@@ -17,6 +17,7 @@ data class AircraftState(
     val vy: Float,
     val vz: Float,
     val yawDeg: Float,
+    val yawRate: Float = 0f,
     val gimbalDeg: Float,
     val homeX: Float,
     val homeZ: Float,
@@ -30,6 +31,7 @@ data class AircraftState(
             vy = 0f,
             vz = 0f,
             yawDeg = 0f,
+            yawRate = 0f,
             gimbalDeg = 0f,
             homeX = 0f,
             homeZ = 0f,
@@ -53,6 +55,9 @@ object Aircraft {
 
     /** Sport's 16 m/s stop in about 30 m. Normal and Cine use the same deceleration. */
     const val DECEL = 4.3f
+
+    /** Full stick reaches the mode cap in this many seconds, on every axis. */
+    const val RESPONSE = 0.35f
     const val GIMBAL_RATE_DEG = 60f
 
     private data class Caps(val horizontal: Float, val up: Float, val down: Float, val yawDeg: Float)
@@ -75,12 +80,21 @@ object Aircraft {
             stickTarget(state, command, limits)
         }
 
-        val (vx, vz) = approach(state.vx, state.vz, target.vx, target.vz, DECEL * dt)
-        var vy = approach1(state.vy, target.vy, DECEL * dt)
-        val yaw = if (command.returnHome && target.faceHome) {
-            approachAngle(state.yawDeg, target.yawDeg, limits.yawDeg * dt)
+        val (vx, vz) = if (command.returnHome) {
+            approach(state.vx, state.vz, target.vx, target.vz, DECEL * dt)
         } else {
-            wrap(state.yawDeg + target.yawRate * dt)
+            approachStick(state.vx, state.vz, target.vx, target.vz, dt, limits.horizontal / RESPONSE)
+        }
+        val verticalCap = maxOf(limits.up, limits.down)
+        var vy = approach1(state.vy, target.vy, (verticalCap / RESPONSE) * dt)
+        val yaw: Float
+        val yawRate: Float
+        if (command.returnHome && target.faceHome) {
+            yaw = approachAngle(state.yawDeg, target.yawDeg, limits.yawDeg * dt)
+            yawRate = 0f
+        } else {
+            yawRate = approach1(state.yawRate, target.yawRate, (limits.yawDeg / RESPONSE) * dt)
+            yaw = wrap(state.yawDeg + yawRate * dt)
         }
 
         var x = state.x + vx * dt
@@ -98,6 +112,7 @@ object Aircraft {
             vy = vy,
             vz = vz,
             yawDeg = yaw,
+            yawRate = yawRate,
             gimbalDeg = gimbal,
         )
     }
@@ -157,6 +172,23 @@ object Aircraft {
         val scaled = (magnitude - DEADZONE) / (1f - DEADZONE)
         val curved = (1f - EXPO) * scaled + EXPO * scaled * scaled * scaled
         return curved.coerceIn(0f, 1f) * kotlin.math.sign(value)
+    }
+
+    /**
+     * Speeding up uses the same time-to-full on every mode.
+     * Slowing down stays at [DECEL] so a Sport stop is still about 30 m.
+     */
+    private fun approachStick(
+        vx: Float,
+        vz: Float,
+        tx: Float,
+        tz: Float,
+        dt: Float,
+        push: Float,
+    ): Pair<Float, Float> {
+        val slowing = hypot(tx, tz) + 0.05f < hypot(vx, vz)
+        val rate = if (slowing) DECEL else push
+        return approach(vx, vz, tx, tz, rate * dt)
     }
 
     private fun approach(vx: Float, vz: Float, tx: Float, tz: Float, maxDelta: Float): Pair<Float, Float> {
