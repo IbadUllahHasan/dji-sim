@@ -17,6 +17,7 @@ import io.github.ibadullahhasan.yard.protocol.Axes
 import io.github.ibadullahhasan.yard.protocol.Duml
 import io.github.ibadullahhasan.yard.protocol.DumlStream
 import io.github.ibadullahhasan.yard.protocol.StickFrame
+import io.github.ibadullahhasan.yard.sim.SpeedMode
 import java.io.IOException
 import kotlin.concurrent.thread
 
@@ -36,6 +37,8 @@ sealed interface LinkPhase {
 class RcLink(
     private val context: Context,
     private val onUpdate: (LinkPhase, Axes, Long) -> Unit,
+    private val onMode: (SpeedMode) -> Unit = {},
+    private val onReturn: (Boolean) -> Unit = {},
 ) {
     private val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
     private val main = Handler(Looper.getMainLooper())
@@ -175,6 +178,8 @@ class RcLink(
                 val chunk = port.read(512, 30)
                 if (chunk.isEmpty()) continue
                 for (frame in stream.push(chunk)) {
+                    StickFrame.flightMode(frame)?.let(::publishMode)
+                    StickFrame.returningHome(frame)?.let(::publishReturn)
                     val axes = StickFrame.parse(frame) ?: continue
                     lastFrame = System.currentTimeMillis()
                     publish(LinkPhase.Connected, axes, lastFrame)
@@ -190,6 +195,14 @@ class RcLink(
 
     private fun publish(phase: LinkPhase, axes: Axes, atMs: Long) {
         main.post { onUpdate(phase, axes, atMs) }
+    }
+
+    private fun publishMode(mode: SpeedMode) {
+        main.post { onMode(mode) }
+    }
+
+    private fun publishReturn(returning: Boolean) {
+        main.post { onReturn(returning) }
     }
 }
 

@@ -193,9 +193,12 @@ private fun ControlRow(model: YardViewModel) {
             val selected = model.mode == speed
             Button(
                 onClick = { model.selectMode(speed) },
+                enabled = !model.remoteDriving,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (selected) Color.White else Color(0xFF2A343C),
                     contentColor = if (selected) Ink else Color.White,
+                    disabledContainerColor = if (selected) Color.White else Color(0xFF2A343C),
+                    disabledContentColor = if (selected) Ink else Color.White,
                 ),
             ) {
                 Text(
@@ -207,8 +210,18 @@ private fun ControlRow(model: YardViewModel) {
                 )
             }
         }
-        Button(onClick = { model.toggleReturnHome() }) {
-            Text(if (model.returnHome) "Stop return" else "Return home")
+        val returning = model.returnHome
+        Button(
+            onClick = { model.toggleReturnHome() },
+            enabled = !model.remoteDriving,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (returning) Color.White else Color(0xFF2A343C),
+                contentColor = if (returning) Ink else Color.White,
+                disabledContainerColor = if (returning) Color.White else Color(0xFF2A343C),
+                disabledContentColor = if (returning) Ink else Color.White,
+            ),
+        ) {
+            Text(if (returning) "Stop return" else "Return home")
         }
         Button(onClick = { model.reset() }) { Text("Reset") }
     }

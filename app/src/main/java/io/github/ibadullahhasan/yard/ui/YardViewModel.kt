@@ -91,11 +91,21 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
         if (!remoteDriving) touch = axes
     }
 
-    fun selectMode(next: SpeedMode) {
+    fun onRemoteMode(next: SpeedMode) {
         mode = next
     }
 
+    fun selectMode(next: SpeedMode) {
+        if (remoteDriving) return
+        mode = next
+    }
+
+    fun onRemoteReturn(returning: Boolean) {
+        returnHome = returning
+    }
+
     fun toggleReturnHome() {
+        if (remoteDriving) return
         returnHome = !returnHome
     }
 

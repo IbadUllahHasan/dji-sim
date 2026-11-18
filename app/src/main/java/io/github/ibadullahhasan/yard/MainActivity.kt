@@ -16,7 +16,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        link = RcLink(this, model::onLink)
+        link = RcLink(this, model::onLink, model::onRemoteMode, model::onRemoteReturn)
         link.start()
         setContent {
             YardApp(model = model, onConnect = { link.connect() })

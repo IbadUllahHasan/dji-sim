@@ -1,5 +1,7 @@
 package io.github.ibadullahhasan.yard.protocol
 
+import io.github.ibadullahhasan.yard.sim.SpeedMode
+
 /**
  * Five stick axes after the default byte map.
  * Left Y is up/down. Left X rotates. Right Y is forward/back. Right X is sideways.
@@ -20,6 +22,11 @@ data class Axes(
 object StickFrame {
     private const val CENTER = 1024
     private const val SPAN = 660f
+    private const val MODE_MASK = 0x3000
+    private const val MODE_SPORT = 0x0000
+    private const val MODE_NORMAL = 0x1000
+    private const val MODE_CINE = 0x2000
+    private const val RETURN_HOME = 0x0080
 
     /**
      * Default map from the public reader: right horizontal at 13, right vertical at 16,
@@ -41,6 +48,36 @@ object StickFrame {
     fun buttonWord(frame: ByteArray): Int? {
         if (frame.size != 58) return null
         return ((frame[28].toInt() and 0xFF) shl 8) or (frame[29].toInt() and 0xFF)
+    }
+
+    /**
+     * Flight-mode switch inside the button word above.
+     * Bits 12-13 only: 0 Sport, 1 Normal, 2 Cine. Other bits are other buttons.
+     * 3 is not a mode, and a stick frame is not this reply.
+     */
+    fun flightMode(frame: ByteArray): SpeedMode? {
+        val word = buttonReplyWord(frame) ?: return null
+        return when (word and MODE_MASK) {
+            MODE_SPORT -> SpeedMode.SPORT
+            MODE_NORMAL -> SpeedMode.NORMAL
+            MODE_CINE -> SpeedMode.CINE
+            else -> null
+        }
+    }
+
+    /**
+     * Return-to-home press in the same button word. This is the landing control.
+     * Bit 0x0080 only. The mode bits are not this press.
+     */
+    fun returningHome(frame: ByteArray): Boolean? {
+        val word = buttonReplyWord(frame) ?: return null
+        return (word and RETURN_HOME) != 0
+    }
+
+    private fun buttonReplyWord(frame: ByteArray): Int? {
+        if (frame.size != 58) return null
+        if ((frame[10].toInt() and 0xFF) != Duml.BUTTON_POLL) return null
+        return buttonWord(frame)
     }
 
     fun reply(rightX: Int, rightY: Int, leftY: Int, leftX: Int, wheel: Int): ByteArray {

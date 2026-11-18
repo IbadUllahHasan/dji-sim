@@ -1,6 +1,8 @@
 package io.github.ibadullahhasan.yard.protocol
 
+import io.github.ibadullahhasan.yard.sim.SpeedMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -39,5 +41,61 @@ class StickFrameTest {
         assertEquals(58, frame.size)
         assertEquals(0x1080, StickFrame.buttonWord(frame))
         assertNull(StickFrame.buttonWord(Duml.stickPoll()))
+    }
+
+    @Test
+    fun flightModeUsesBits12And13OfTheButtonWord() {
+        assertEquals(SpeedMode.SPORT, StickFrame.flightMode(buttonReply(0x0000)))
+        assertEquals(SpeedMode.NORMAL, StickFrame.flightMode(buttonReply(0x1000)))
+        assertEquals(SpeedMode.CINE, StickFrame.flightMode(buttonReply(0x2000)))
+        assertEquals(SpeedMode.CINE, StickFrame.flightMode(buttonReply(0x2086)))
+        assertNull(StickFrame.flightMode(buttonReply(0x3000)))
+    }
+
+    @Test
+    fun aStickFrameIsNotAModeAndAButtonFrameIsNotSticks() {
+        val sticks = StickFrame.reply(1024, 1100, 1200, 1300, 1024)
+        val buttons = buttonReply(0x1000)
+        assertNotNull(StickFrame.parse(sticks))
+        assertNull(StickFrame.flightMode(sticks))
+        assertNull(StickFrame.parse(buttons))
+        assertEquals(SpeedMode.NORMAL, StickFrame.flightMode(buttons))
+        assertEquals(false, StickFrame.returningHome(buttons))
+        assertNull(StickFrame.returningHome(sticks))
+
+        val frames = DumlStream().push(sticks + buttons)
+        assertEquals(2, frames.size)
+        assertEquals(0f, StickFrame.parse(frames[0])!!.rightX, 0.001f)
+        assertEquals(SpeedMode.NORMAL, StickFrame.flightMode(frames[1]))
+    }
+
+    @Test
+    fun aLongFrameWithTheWrongCommandIsNotAMode() {
+        val payload = ByteArray(45)
+        payload[17] = 0x20
+        val frame = Duml.encode(0x06, 0x0A, Duml.CMD_TYPE, Duml.CMD_SET, Duml.STICK_POLL, payload, 1)
+        assertEquals(58, frame.size)
+        assertNull(StickFrame.flightMode(frame))
+        assertNull(StickFrame.returningHome(frame))
+    }
+
+    @Test
+    fun returnHomeIsBit0x0080AndIgnoresTheModeBits() {
+        assertEquals(true, StickFrame.returningHome(buttonReply(0x0080)))
+        assertEquals(false, StickFrame.returningHome(buttonReply(0x0000)))
+        assertEquals(false, StickFrame.returningHome(buttonReply(0x1000)))
+        assertEquals(false, StickFrame.returningHome(buttonReply(0x2000)))
+        assertEquals(true, StickFrame.returningHome(buttonReply(0x2080)))
+        assertEquals(SpeedMode.SPORT, StickFrame.flightMode(buttonReply(0x0080)))
+        assertEquals(SpeedMode.CINE, StickFrame.flightMode(buttonReply(0x2080)))
+        assertNull(StickFrame.flightMode(buttonReply(0x3080)))
+        assertEquals(true, StickFrame.returningHome(buttonReply(0x3080)))
+    }
+
+    private fun buttonReply(bits: Int): ByteArray {
+        val payload = ByteArray(45)
+        payload[17] = ((bits ushr 8) and 0xFF).toByte()
+        payload[18] = (bits and 0xFF).toByte()
+        return Duml.encode(0x06, 0x0A, Duml.CMD_TYPE, Duml.CMD_SET, Duml.BUTTON_POLL, payload, 1)
     }
 }
