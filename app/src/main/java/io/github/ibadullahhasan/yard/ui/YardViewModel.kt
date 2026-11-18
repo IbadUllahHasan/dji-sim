@@ -111,8 +111,8 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
         if (remoteDriving) shown = next.apply(liveRemote)
     }
 
-    /** What the on-screen knobs draw. Remote knobs use the same fixes as the aircraft. */
-    fun sticksOnScreen(): Axes = if (remoteDriving) axisMap.apply(liveRemote) else touch
+    /** On-screen knobs follow the hand. The backwards fixes apply to the aircraft only. */
+    fun sticksOnScreen(): Axes = if (remoteDriving) axisMap.forDisplay(liveRemote) else touch
 
     private fun loadMap(): AxisMap = AxisMap(
         invertLeftX = prefs.getBoolean("ilx", false),

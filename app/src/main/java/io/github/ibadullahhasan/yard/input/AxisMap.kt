@@ -34,4 +34,13 @@ data class AxisMap(
         }
         return Axes(leftX, leftY, rightX, rightY, wheel)
     }
+
+    /** Stick picture. Swaps still choose sideways. A backwards fix does not flip the dot. */
+    fun forDisplay(raw: Axes): Axes = copy(
+        invertLeftX = false,
+        invertLeftY = false,
+        invertRightX = false,
+        invertRightY = false,
+        invertWheel = false,
+    ).apply(raw)
 }

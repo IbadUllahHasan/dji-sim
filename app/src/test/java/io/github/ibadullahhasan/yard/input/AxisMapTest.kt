@@ -15,6 +15,15 @@ class AxisMapTest {
     }
 
     @Test
+    fun displayKeepsSidewaysDirectionWhenThatAxisIsFlipped() {
+        val map = AxisMap(invertLeftX = true, invertRightX = true, swapRightAxes = true)
+        val shown = map.forDisplay(raw)
+        assertEquals(raw.leftX, shown.leftX, 0.001f)
+        assertEquals(raw.rightY, shown.rightX, 0.001f)
+        assertEquals(-raw.leftX, map.apply(raw).leftX, 0.001f)
+    }
+
+    @Test
     fun swapSticksTradesLeftAndRight() {
         val mapped = AxisMap(swapSticks = true).apply(raw)
         assertEquals(raw.rightX, mapped.leftX, 0.001f)
