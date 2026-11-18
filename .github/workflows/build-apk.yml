@@ -1,0 +1,51 @@
+name: Build the phone app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    name: Build install file
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 35
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build Yard
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Name the install file
+        run: cp app/build/outputs/apk/debug/app-debug.apk yard.apk
+
+      - name: Put the install file on the release page
+        uses: ncipollo/release-action@v1
+        with:
+          tag: phone
+          name: Install on your phone
+          body: |
+            On your Android phone, download yard.apk from this page and open it.
+            Allow the install when Android asks. The app icon is Yard.
+          artifacts: yard.apk
+          allowUpdates: true
+          replacesArtifacts: true
+          removeArtifacts: true
+          makeLatest: true

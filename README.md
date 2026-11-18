@@ -13,7 +13,24 @@ Use the USB-C port on the bottom of the remote, the charge port between the stic
 - Leave the short clamp cable unplugged. That cable is the one the usual flying app uses.
 - The phone does not charge from the remote while it is the host.
 
-## Build
+## Install on your phone from GitHub
+
+The automatic build runs on GitHub. After it finishes, the install file is on the release page. On your phone, open that page, download `yard.apk`, and open the file. Allow the install when Android asks. The icon is Yard.
+
+The release page, after you create the GitHub project named `dji-sim`, is:
+
+https://github.com/IbadUllahHasan/dji-sim/releases/latest
+
+Create an empty project on GitHub with that exact name, and do not add a README there. Then, in WSL, from the folder that already has this code:
+
+```bash
+git remote add github https://github.com/IbadUllahHasan/dji-sim.git
+git push -u github main
+```
+
+GitHub signs you in the first time you push. The build starts by itself. When the yellow dot on the project page turns green, the install file is ready. Later changes on `main` rebuild it and replace that same file.
+
+## Build on this computer
 
 You need JDK 17 or newer and Android SDK platform 35. Point `ANDROID_HOME` at the SDK.
 
