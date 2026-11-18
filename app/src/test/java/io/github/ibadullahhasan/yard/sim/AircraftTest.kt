@@ -1,0 +1,130 @@
+package io.github.ibadullahhasan.yard.sim
+
+import kotlin.math.hypot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AircraftTest {
+    @Test
+    fun centeredSticksSettleToAHover() {
+        var state = AircraftState.start().copy(y = 6f, vx = 8f, vy = 2f)
+        repeat(400) {
+            state = Aircraft.step(state, FlightCommand(), 0.02f)
+        }
+        assertTrue(hypot(state.vx, state.vz) < 0.05f)
+        assertEquals(0f, state.vy, 0.05f)
+        assertTrue(state.y > 5f)
+    }
+
+    @Test
+    fun aCenteredLeftStickDoesNotStopARightStickMove() {
+        var state = AircraftState.start().copy(y = 5f)
+        val command = FlightCommand(pitch = 1f, climb = 0f, yaw = 0f)
+        repeat(100) {
+            state = Aircraft.step(state, command, 0.01f)
+        }
+        assertTrue(state.z > 1f)
+        assertEquals(0f, state.vy, 0.001f)
+    }
+
+    @Test
+    fun aTinyPitchInsideTheDeadzoneDoesNotCancelRoll() {
+        var state = AircraftState.start().copy(y = 5f)
+        val command = FlightCommand(roll = 1f, pitch = 0.05f)
+        repeat(100) {
+            state = Aircraft.step(state, command, 0.01f)
+        }
+        assertTrue(state.x > 1f)
+        assertTrue(kotlin.math.abs(state.z) < 0.2f)
+    }
+
+    @Test
+    fun fullRightRollAtYawZeroMovesPositiveX() {
+        var state = AircraftState.start().copy(y = 5f)
+        repeat(100) {
+            state = Aircraft.step(state, FlightCommand(roll = 1f), 0.01f)
+        }
+        assertTrue(state.x > 1f)
+        assertTrue(kotlin.math.abs(state.z) < 0.3f)
+    }
+
+    @Test
+    fun yaw90ChangesTheWorldAxisOfRoll() {
+        var state = AircraftState.start().copy(y = 5f, yawDeg = 90f)
+        repeat(100) {
+            state = Aircraft.step(state, FlightCommand(roll = 1f), 0.01f)
+        }
+        assertTrue(state.z < -1f)
+        assertTrue(kotlin.math.abs(state.x) < 0.3f)
+    }
+
+    @Test
+    fun sportFrom16MetersPerSecondStopsInAbout30Meters() {
+        var state = AircraftState.start().copy(y = 10f, vx = 16f)
+        repeat(600) {
+            state = Aircraft.step(state, FlightCommand(mode = SpeedMode.SPORT), 0.01f)
+        }
+        assertTrue(hypot(state.vx, state.vz) < 0.1f)
+        assertTrue("distance was ${state.x}", state.x in 28.5f..31f)
+    }
+
+    @Test
+    fun sportCoversMoreGroundThanCine() {
+        val sport = fly(SpeedMode.SPORT)
+        val cine = fly(SpeedMode.CINE)
+        assertTrue(sport > cine)
+    }
+
+    @Test
+    fun negativeClimbCannotPushThroughTheGround() {
+        var state = AircraftState.start().copy(y = 0f)
+        repeat(100) {
+            state = Aircraft.step(state, FlightCommand(climb = -1f), 0.01f)
+        }
+        assertEquals(0f, state.y, 0.001f)
+    }
+
+    @Test
+    fun returnHomeFinishesOnThePad() {
+        var state = AircraftState.start().copy(x = 30f, y = 8f, z = 0f)
+        val command = FlightCommand(returnHome = true, mode = SpeedMode.NORMAL)
+        repeat(800) {
+            state = Aircraft.step(state, command, 0.05f)
+        }
+        assertEquals(0f, state.y, 0.05f)
+        assertTrue("landed at ${state.x}, ${state.z}", hypot(state.x, state.z) < 1.5f)
+    }
+
+    @Test
+    fun gimbalTiltsHoldsAndClamps() {
+        var state = AircraftState.start()
+        repeat(50) {
+            state = Aircraft.step(state, FlightCommand(wheel = -1f), 0.01f)
+        }
+        val tilted = state.gimbalDeg
+        assertTrue(tilted < -20f)
+        repeat(100) {
+            state = Aircraft.step(state, FlightCommand(wheel = 0f), 0.01f)
+        }
+        assertEquals(tilted, state.gimbalDeg, 0.01f)
+        repeat(300) {
+            state = Aircraft.step(state, FlightCommand(wheel = -1f), 0.01f)
+        }
+        assertEquals(-90f, state.gimbalDeg, 0.01f)
+        repeat(50) {
+            state = Aircraft.step(state, FlightCommand(wheel = 1f), 0.01f)
+        }
+        assertTrue(state.gimbalDeg > -90f)
+        assertTrue(state.gimbalDeg <= 0f)
+    }
+
+    private fun fly(mode: SpeedMode): Float {
+        var state = AircraftState.start().copy(y = 5f)
+        val command = FlightCommand(pitch = 1f, mode = mode)
+        repeat(400) {
+            state = Aircraft.step(state, command, 0.01f)
+        }
+        return hypot(state.x, state.z)
+    }
+}

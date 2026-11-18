@@ -1,0 +1,25 @@
+package io.github.ibadullahhasan.yard.input
+
+import io.github.ibadullahhasan.yard.protocol.Axes
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AxisMapTest {
+    private val raw = Axes(leftX = 0.2f, leftY = -0.4f, rightX = 0.6f, rightY = 0.8f, wheel = 0.1f)
+
+    @Test
+    fun invertFlipsOneAxis() {
+        val mapped = AxisMap(invertLeftY = true).apply(raw)
+        assertEquals(0.4f, mapped.leftY, 0.001f)
+        assertEquals(raw.leftX, mapped.leftX, 0.001f)
+    }
+
+    @Test
+    fun swapSticksTradesLeftAndRight() {
+        val mapped = AxisMap(swapSticks = true).apply(raw)
+        assertEquals(raw.rightX, mapped.leftX, 0.001f)
+        assertEquals(raw.rightY, mapped.leftY, 0.001f)
+        assertEquals(raw.leftX, mapped.rightX, 0.001f)
+        assertEquals(raw.leftY, mapped.rightY, 0.001f)
+    }
+}
