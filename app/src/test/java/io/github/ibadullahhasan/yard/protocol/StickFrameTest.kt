@@ -44,12 +44,28 @@ class StickFrameTest {
     }
 
     @Test
-    fun flightModeUsesBits12And13OfTheButtonWord() {
+    fun flightModeIsByte28OfTheButtonReply() {
         assertEquals(SpeedMode.SPORT, StickFrame.flightMode(buttonReply(0x0000)))
         assertEquals(SpeedMode.NORMAL, StickFrame.flightMode(buttonReply(0x1000)))
         assertEquals(SpeedMode.CINE, StickFrame.flightMode(buttonReply(0x2000)))
         assertEquals(SpeedMode.CINE, StickFrame.flightMode(buttonReply(0x2086)))
         assertNull(StickFrame.flightMode(buttonReply(0x3000)))
+    }
+
+    @Test
+    fun aButtonReplyThatArrivesAfterTheStickFrameIsKept() {
+        val sticks = StickFrame.reply(1024, 1024, 1024, 1024, 1024)
+        val buttons = buttonReply(0x2080)
+        val stream = DumlStream()
+        val first = stream.push(sticks)
+        val second = stream.push(buttons)
+        assertEquals(1, first.size)
+        assertNotNull(StickFrame.parse(first[0]))
+        assertNull(StickFrame.flightMode(first[0]))
+        assertEquals(1, second.size)
+        assertNull(StickFrame.parse(second[0]))
+        assertEquals(SpeedMode.CINE, StickFrame.flightMode(second[0]))
+        assertEquals(true, StickFrame.returningHome(second[0]))
     }
 
     @Test

@@ -22,11 +22,10 @@ data class Axes(
 object StickFrame {
     private const val CENTER = 1024
     private const val SPAN = 660f
-    private const val MODE_MASK = 0x3000
-    private const val MODE_SPORT = 0x0000
-    private const val MODE_NORMAL = 0x1000
-    private const val MODE_CINE = 0x2000
-    private const val RETURN_HOME = 0x0080
+    private const val MODE_SPORT = 0x00
+    private const val MODE_NORMAL = 0x10
+    private const val MODE_CINE = 0x20
+    private const val RETURN_HOME = 0x80
 
     /**
      * Default map from the public reader: right horizontal at 13, right vertical at 16,
@@ -51,13 +50,12 @@ object StickFrame {
     }
 
     /**
-     * Flight-mode switch inside the button word above.
-     * Bits 12-13 only: 0 Sport, 1 Normal, 2 Cine. Other bits are other buttons.
-     * 3 is not a mode, and a stick frame is not this reply.
+     * Flight-mode switch is byte 28 of the button reply, not a stick channel.
+     * 0x00 Sport, 0x10 Normal, 0x20 Cine. Any other value leaves the mode alone.
      */
     fun flightMode(frame: ByteArray): SpeedMode? {
-        val word = buttonReplyWord(frame) ?: return null
-        return when (word and MODE_MASK) {
+        if (buttonReplyWord(frame) == null) return null
+        return when (frame[28].toInt() and 0xFF) {
             MODE_SPORT -> SpeedMode.SPORT
             MODE_NORMAL -> SpeedMode.NORMAL
             MODE_CINE -> SpeedMode.CINE
@@ -66,12 +64,12 @@ object StickFrame {
     }
 
     /**
-     * Return-to-home press in the same button word. This is the landing control.
-     * Bit 0x0080 only. The mode bits are not this press.
+     * Return-to-home press is bit 0x80 of byte 29. That is the landing control.
+     * The mode byte next to it is not this press.
      */
     fun returningHome(frame: ByteArray): Boolean? {
-        val word = buttonReplyWord(frame) ?: return null
-        return (word and RETURN_HOME) != 0
+        if (buttonReplyWord(frame) == null) return null
+        return (frame[29].toInt() and RETURN_HOME) != 0
     }
 
     private fun buttonReplyWord(frame: ByteArray): Int? {

@@ -162,7 +162,6 @@ class RcLink(
         val stream = DumlStream()
         var lastFrame = firstAt
         var lastSim = firstAt
-        var polls = 0
         while (running) {
             val now = System.currentTimeMillis()
             try {
@@ -171,18 +170,20 @@ class RcLink(
                     lastSim = now
                 }
                 port.write(Duml.stickPoll())
-                polls += 1
-                if (polls % 10 == 0) {
-                    port.write(Duml.buttonPoll())
-                }
-                val chunk = port.read(512, 30)
-                if (chunk.isEmpty()) continue
-                for (frame in stream.push(chunk)) {
-                    StickFrame.flightMode(frame)?.let(::publishMode)
-                    StickFrame.returningHome(frame)?.let(::publishReturn)
-                    val axes = StickFrame.parse(frame) ?: continue
-                    lastFrame = System.currentTimeMillis()
-                    publish(LinkPhase.Connected, axes, lastFrame)
+                port.write(Duml.buttonPoll())
+                // Read the stick reply and the button reply before the next
+                // poll. One short read used to return the 38-byte sticks and
+                // the next poll then discarded the 58-byte mode reply.
+                for (attempt in 0 until 6) {
+                    val chunk = port.read(512, if (attempt == 0) 30 else 15)
+                    if (chunk.isEmpty() || !running) break
+                    for (frame in stream.push(chunk)) {
+                        StickFrame.flightMode(frame)?.let(::publishMode)
+                        StickFrame.returningHome(frame)?.let(::publishReturn)
+                        val axes = StickFrame.parse(frame) ?: continue
+                        lastFrame = System.currentTimeMillis()
+                        publish(LinkPhase.Connected, axes, lastFrame)
+                    }
                 }
             } catch (_: Exception) {
                 if (!running) break
