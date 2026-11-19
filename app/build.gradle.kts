@@ -16,9 +16,30 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        // Committed on purpose. Every phone build uses this same signer,
+        // so a later install replaces the previous one. The password is
+        // not a secret: this key only identifies the sideload, it is not
+        // a Play Console upload key held offline.
+        create("upload") {
+            storeFile = file("yard-upload.jks")
+            storePassword = "yard-upload"
+            keyAlias = "yard"
+            keyPassword = "yard-upload"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("upload")
+        }
         release {
             isMinifyEnabled = false
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("upload")
         }
     }
 

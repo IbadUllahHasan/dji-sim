@@ -31,10 +31,10 @@ jobs:
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build Yard
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: ./gradlew :app:assembleRelease --no-daemon
 
       - name: Name the install file
-        run: cp app/build/outputs/apk/debug/app-debug.apk yard.apk
+        run: cp app/build/outputs/apk/release/app-release.apk yard.apk
 
       - name: Put the install file on the release page
         uses: ncipollo/release-action@v1
