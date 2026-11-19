@@ -262,38 +262,22 @@ class YardScreenTest {
     }
 
     @Test
-    fun pitchLiftsTheHorizonAndRollRaisesItsRightEnd() {
-        val level = horizonEnds(1000f, 500f, gimbalDeg = 0f, pitchDeg = 0f, rollDeg = 0f, CAMERA_FOV_H_RADIANS)
+    fun theHorizonStaysLevel() {
+        val level = horizonEnds(1000f, 500f, gimbalDeg = 0f, CAMERA_FOV_H_RADIANS)
         assertEquals(250f, level.centerY, 0.5f)
-        assertEquals(level.leftY, level.rightY, 0.5f)
+        assertEquals(level.centerY, level.leftY, 0.5f)
+        assertEquals(level.centerY, level.rightY, 0.5f)
 
-        val noseDown = horizonEnds(1000f, 500f, gimbalDeg = 0f, pitchDeg = 15f, rollDeg = 0f, CAMERA_FOV_H_RADIANS)
-        assertTrue(noseDown.centerY < level.centerY)
+        val wheelDown = horizonEnds(1000f, 500f, gimbalDeg = -20f, CAMERA_FOV_H_RADIANS)
+        assertTrue(wheelDown.centerY < level.centerY)
+        assertEquals(wheelDown.leftY, wheelDown.rightY, 0.5f)
 
-        val banked = horizonEnds(1000f, 500f, gimbalDeg = 0f, pitchDeg = 0f, rollDeg = 20f, CAMERA_FOV_H_RADIANS)
-        assertTrue(banked.rightY < banked.centerY)
-        assertTrue(banked.leftY > banked.centerY)
-
-        val ahead = cameraPoint(
-            worldX = 0f,
-            worldY = 2f,
-            worldZ = 20f,
-            camX = 0f,
-            camY = 2f,
-            camZ = 0f,
-            yawDeg = 0f,
-            gimbalDeg = 0f,
-            pitchDeg = 15f,
-        )
+        val ahead = cameraPoint(0f, 2f, 20f, 0f, 2f, 0f, yawDeg = 0f, gimbalDeg = 0f)
+        val right = cameraPoint(-10f, 2f, 10f, 0f, 2f, 0f, yawDeg = 0f, gimbalDeg = 0f)
         assertNotNull(ahead)
-        assertTrue(ahead!!.y > 0.5f)
-
-        val rightOfLevel = cameraPoint(-10f, 2f, 10f, 0f, 2f, 0f, 0f, 0f)
-        val rightOfBank = cameraPoint(-10f, 2f, 10f, 0f, 2f, 0f, 0f, 0f, rollDeg = 20f)
-        assertNotNull(rightOfLevel)
-        assertNotNull(rightOfBank)
-        assertTrue(rightOfLevel!!.x > 0f)
-        assertEquals(0f, rightOfLevel.y, 0.05f)
-        assertTrue(rightOfBank!!.y > rightOfLevel.y)
+        assertNotNull(right)
+        assertEquals(0f, ahead!!.y, 0.05f)
+        assertEquals(0f, right!!.y, 0.05f)
+        assertTrue(right.x > 0f)
     }
 }
