@@ -8,12 +8,20 @@ import org.junit.Test
 class AircraftTest {
     @Test
     fun centeredSticksSettleToAHover() {
-        var state = AircraftState.start().copy(y = 6f, vx = 8f, vy = 2f)
+        var state = AircraftState.start().copy(
+            y = 6f,
+            vx = 8f,
+            vy = 2f,
+            pitchDeg = 20f,
+            rollDeg = -12f,
+        )
         repeat(400) {
             state = Aircraft.step(state, FlightCommand(), 0.02f)
         }
         assertTrue(hypot(state.vx, state.vz) < 0.05f)
         assertEquals(0f, state.vy, 0.05f)
+        assertEquals(0f, state.pitchDeg, 0.05f)
+        assertEquals(0f, state.rollDeg, 0.05f)
         assertTrue(state.y > 5f)
     }
 
@@ -70,38 +78,47 @@ class AircraftTest {
     }
 
     @Test
-    fun fullSticksReachTheirCapsTogether() {
-        val dt = 0.02f
-        var move = AircraftState.start().copy(y = 5f)
-        var turn = AircraftState.start().copy(y = 5f)
-        var climb = AircraftState.start().copy(y = 5f)
-        repeat(20) {
-            move = Aircraft.step(move, FlightCommand(pitch = 1f, mode = SpeedMode.NORMAL), dt)
-            turn = Aircraft.step(turn, FlightCommand(yaw = 1f, mode = SpeedMode.NORMAL), dt)
-            climb = Aircraft.step(climb, FlightCommand(climb = 1f, mode = SpeedMode.NORMAL), dt)
+    fun fullPitchBanksBeforeSpeedBuilds() {
+        var state = AircraftState.start().copy(y = 5f)
+        val command = FlightCommand(pitch = 1f, mode = SpeedMode.NORMAL)
+        state = Aircraft.step(state, command, 0.05f)
+        assertTrue("pitch ${state.pitchDeg}", state.pitchDeg > 3f)
+        assertTrue("early speed ${hypot(state.vx, state.vz)}", hypot(state.vx, state.vz) < 0.2f)
+        repeat(30) {
+            state = Aircraft.step(state, command, 0.01f)
         }
-        val moveFrac = hypot(move.vx, move.vz) / 10f
-        val turnFrac = turn.yawRate / 60f
-        val climbFrac = climb.vy / 3f
-        assertTrue("move $moveFrac", moveFrac > 0.8f)
-        assertTrue("turn $turnFrac", turnFrac > 0.8f)
-        assertTrue("climb $climbFrac", climbFrac > 0.8f)
-        val spread = maxOf(moveFrac, turnFrac, climbFrac) - minOf(moveFrac, turnFrac, climbFrac)
-        assertTrue("move $moveFrac turn $turnFrac climb $climbFrac", spread < 0.15f)
+        assertEquals(25f, state.pitchDeg, 0.5f)
+        assertEquals(0f, state.rollDeg, 0.05f)
+        assertTrue("speed ${hypot(state.vx, state.vz)}", hypot(state.vx, state.vz) < 2f)
     }
 
     @Test
-    fun sportAndCineReachFullStickInTheSameTime() {
-        val dt = 0.02f
+    fun sportAcceleratesFasterThanCine() {
+        val dt = 0.01f
         var sport = AircraftState.start().copy(y = 5f)
         var cine = AircraftState.start().copy(y = 5f)
-        repeat(20) {
+        repeat(50) {
             sport = Aircraft.step(sport, FlightCommand(pitch = 1f, mode = SpeedMode.SPORT), dt)
             cine = Aircraft.step(cine, FlightCommand(pitch = 1f, mode = SpeedMode.CINE), dt)
         }
-        val sportFrac = hypot(sport.vx, sport.vz) / 16f
-        val cineFrac = hypot(cine.vx, cine.vz) / 6f
-        assertTrue(kotlin.math.abs(sportFrac - cineFrac) < 0.1f)
+        val sportSpeed = hypot(sport.vx, sport.vz)
+        val cineSpeed = hypot(cine.vx, cine.vz)
+        assertTrue("sport bank ${sport.pitchDeg} cine ${cine.pitchDeg}", sport.pitchDeg > cine.pitchDeg + 10f)
+        assertTrue("sport $sportSpeed cine $cineSpeed", sportSpeed > cineSpeed + 0.4f)
+        assertTrue(sportSpeed < 6f)
+    }
+
+    @Test
+    fun leftStickClimbAndYawReachTheirCapsOnTheirOwn() {
+        val dt = 0.02f
+        var turn = AircraftState.start().copy(y = 5f)
+        var climb = AircraftState.start().copy(y = 5f)
+        repeat(20) {
+            turn = Aircraft.step(turn, FlightCommand(yaw = 1f, mode = SpeedMode.NORMAL), dt)
+            climb = Aircraft.step(climb, FlightCommand(climb = 1f, mode = SpeedMode.NORMAL), dt)
+        }
+        assertTrue("yaw ${turn.yawRate}", turn.yawRate / 60f > 0.8f)
+        assertTrue("climb ${climb.vy}", climb.vy / 3f > 0.8f)
     }
 
     @Test

@@ -6,6 +6,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tan
 
 enum class SpeedMode { CINE, NORMAL, SPORT }
 
@@ -21,6 +22,10 @@ data class AircraftState(
     val gimbalDeg: Float,
     val homeX: Float,
     val homeZ: Float,
+    /** Nose-down tilt. Positive pitch accelerates along yaw. */
+    val pitchDeg: Float = 0f,
+    /** Right-wing-down tilt. Positive roll accelerates to the right of yaw. */
+    val rollDeg: Float = 0f,
 ) {
     companion object {
         fun start() = AircraftState(
@@ -53,19 +58,34 @@ object Aircraft {
     const val DEADZONE = 0.06f
     const val EXPO = 0.3f
 
-    /** Sport's 16 m/s stop in about 30 m. Normal and Cine use the same deceleration. */
+    /**
+     * GPS hold and return-to-home only. A Sport stop from 16 m/s is about 30 m.
+     * Forward flight does not use this; a bank accelerates at g*tan(tilt).
+     */
     const val DECEL = 4.3f
 
-    /** Full stick reaches the mode cap in this many seconds, on every axis. */
+    /** Left-stick climb and yaw reach their rate caps in this many seconds. */
     const val RESPONSE = 0.35f
+
+    /** Right stick's pitch and roll chase their targets at this rate. */
+    const val ATTITUDE_RATE_DEG = 90f
+
     const val GIMBAL_RATE_DEG = 60f
 
-    private data class Caps(val horizontal: Float, val up: Float, val down: Float, val yawDeg: Float)
+    private const val GRAVITY = 9.80665f
+
+    private data class Caps(
+        val horizontal: Float,
+        val up: Float,
+        val down: Float,
+        val yawDeg: Float,
+        val tiltDeg: Float,
+    )
 
     private fun caps(mode: SpeedMode): Caps = when (mode) {
-        SpeedMode.CINE -> Caps(6f, 2f, 1.5f, 30f)
-        SpeedMode.NORMAL -> Caps(10f, 3f, 3f, 60f)
-        SpeedMode.SPORT -> Caps(16f, 5f, 3.5f, 130f)
+        SpeedMode.CINE -> Caps(6f, 2f, 1.5f, 30f, 15f)
+        SpeedMode.NORMAL -> Caps(10f, 3f, 3f, 60f, 25f)
+        SpeedMode.SPORT -> Caps(16f, 5f, 3.5f, 130f, 35f)
     }
 
     fun step(state: AircraftState, command: FlightCommand, dtSeconds: Float): AircraftState {
@@ -74,26 +94,48 @@ object Aircraft {
         val wheel = shape(command.wheel)
         val gimbal = (state.gimbalDeg + wheel * GIMBAL_RATE_DEG * dt).coerceIn(-90f, 0f)
 
-        val target = if (command.returnHome) {
-            homeTarget(state, limits)
+        val climbIn = shape(command.climb)
+        val yawIn = shape(command.yaw)
+        val pitchIn = shape(command.pitch)
+        val rollIn = shape(command.roll)
+
+        val targetPitch = if (command.returnHome) 0f else pitchIn * limits.tiltDeg
+        val targetRoll = if (command.returnHome) 0f else rollIn * limits.tiltDeg
+        val (pitch, roll) = slewAttitude(
+            state.pitchDeg,
+            state.rollDeg,
+            targetPitch,
+            targetRoll,
+            ATTITUDE_RATE_DEG * dt,
+        )
+
+        val home = if (command.returnHome) homeTarget(state, limits) else null
+        val (vx, vz) = if (home != null) {
+            approach(state.vx, state.vz, home.vx, home.vz, DECEL * dt)
         } else {
-            stickTarget(state, command, limits)
+            stickHorizontal(state, pitch, roll, pitchIn == 0f && rollIn == 0f, limits.horizontal, dt)
         }
 
-        val (vx, vz) = if (command.returnHome) {
-            approach(state.vx, state.vz, target.vx, target.vz, DECEL * dt)
+        val targetVy = if (home != null) {
+            home.vy
         } else {
-            approachStick(state.vx, state.vz, target.vx, target.vz, dt, limits.horizontal / RESPONSE)
+            when {
+                climbIn > 0f -> climbIn * limits.up
+                climbIn < 0f -> climbIn * limits.down
+                else -> 0f
+            }
         }
         val verticalCap = maxOf(limits.up, limits.down)
-        var vy = approach1(state.vy, target.vy, (verticalCap / RESPONSE) * dt)
+        var vy = approach1(state.vy, targetVy, (verticalCap / RESPONSE) * dt)
+
         val yaw: Float
         val yawRate: Float
-        if (command.returnHome && target.faceHome) {
-            yaw = approachAngle(state.yawDeg, target.yawDeg, limits.yawDeg * dt)
+        if (home != null && home.faceHome) {
+            yaw = approachAngle(state.yawDeg, home.yawDeg, limits.yawDeg * dt)
             yawRate = 0f
         } else {
-            yawRate = approach1(state.yawRate, target.yawRate, (limits.yawDeg / RESPONSE) * dt)
+            val targetYawRate = if (home != null) home.yawRate else yawIn * limits.yawDeg
+            yawRate = approach1(state.yawRate, targetYawRate, (limits.yawDeg / RESPONSE) * dt)
             yaw = wrap(state.yawDeg + yawRate * dt)
         }
 
@@ -113,6 +155,8 @@ object Aircraft {
             vz = vz,
             yawDeg = yaw,
             yawRate = yawRate,
+            pitchDeg = pitch,
+            rollDeg = roll,
             gimbalDeg = gimbal,
         )
     }
@@ -126,28 +170,39 @@ object Aircraft {
         val faceHome: Boolean,
     )
 
-    private fun stickTarget(state: AircraftState, command: FlightCommand, limits: Caps): Target {
-        val climb = shape(command.climb)
-        val yaw = shape(command.yaw)
-        val pitch = shape(command.pitch)
-        val roll = shape(command.roll)
-        val yawRad = state.yawDeg * (PI.toFloat() / 180f)
+    /**
+     * Bank acceleration is g*tan(tilt) along the right stick.
+     * A centered right stick levels via [slewAttitude] and brakes to a GPS hover at [DECEL].
+     */
+    private fun stickHorizontal(
+        state: AircraftState,
+        pitchDeg: Float,
+        rollDeg: Float,
+        stickCentered: Boolean,
+        cap: Float,
+        dt: Float,
+    ): Pair<Float, Float> {
+        val (ax, az) = bankAccel(pitchDeg, rollDeg, state.yawDeg)
+        var vx = state.vx + ax * dt
+        var vz = state.vz + az * dt
+        if (stickCentered) {
+            val held = approach(vx, vz, 0f, 0f, DECEL * dt)
+            vx = held.first
+            vz = held.second
+        }
+        return clampSpeed(vx, vz, cap)
+    }
+
+    /** World horizontal acceleration from the current bank. Yaw 0: pitch moves +z, roll moves +x. */
+    private fun bankAccel(pitchDeg: Float, rollDeg: Float, yawDeg: Float): Pair<Float, Float> {
+        val yawRad = yawDeg * (PI.toFloat() / 180f)
+        val axBody = GRAVITY * tan(rollDeg * (PI.toFloat() / 180f))
+        val azBody = GRAVITY * tan(pitchDeg * (PI.toFloat() / 180f))
         val s = sin(yawRad)
         val c = cos(yawRad)
-        var vx = s * (pitch * limits.horizontal) + c * (roll * limits.horizontal)
-        var vz = c * (pitch * limits.horizontal) - s * (roll * limits.horizontal)
-        val speed = hypot(vx, vz)
-        if (speed > limits.horizontal && speed > 0f) {
-            val scale = limits.horizontal / speed
-            vx *= scale
-            vz *= scale
-        }
-        val vy = when {
-            climb > 0f -> climb * limits.up
-            climb < 0f -> climb * limits.down
-            else -> 0f
-        }
-        return Target(vx, vz, vy, yaw * limits.yawDeg, state.yawDeg, faceHome = false)
+        val ax = s * azBody + c * axBody
+        val az = c * azBody - s * axBody
+        return ax to az
     }
 
     private fun homeTarget(state: AircraftState, limits: Caps): Target {
@@ -174,21 +229,31 @@ object Aircraft {
         return curved.coerceIn(0f, 1f) * kotlin.math.sign(value)
     }
 
-    /**
-     * Speeding up uses the same time-to-full on every mode.
-     * Slowing down stays at [DECEL] so a Sport stop is still about 30 m.
-     */
-    private fun approachStick(
-        vx: Float,
-        vz: Float,
-        tx: Float,
-        tz: Float,
-        dt: Float,
-        push: Float,
+    private fun slewAttitude(
+        pitch: Float,
+        roll: Float,
+        targetPitch: Float,
+        targetRoll: Float,
+        maxStep: Float,
     ): Pair<Float, Float> {
-        val slowing = hypot(tx, tz) + 0.05f < hypot(vx, vz)
-        val rate = if (slowing) DECEL else push
-        return approach(vx, vz, tx, tz, rate * dt)
+        var dp = targetPitch - pitch
+        var dr = targetRoll - roll
+        val mag = hypot(dp, dr)
+        if (mag > maxStep && mag > 0f) {
+            val scale = maxStep / mag
+            dp *= scale
+            dr *= scale
+        }
+        return (pitch + dp) to (roll + dr)
+    }
+
+    private fun clampSpeed(vx: Float, vz: Float, cap: Float): Pair<Float, Float> {
+        val speed = hypot(vx, vz)
+        if (speed > cap && speed > 0f) {
+            val scale = cap / speed
+            return (vx * scale) to (vz * scale)
+        }
+        return vx to vz
     }
 
     private fun approach(vx: Float, vz: Float, tx: Float, tz: Float, maxDelta: Float): Pair<Float, Float> {
