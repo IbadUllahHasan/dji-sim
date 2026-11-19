@@ -455,8 +455,38 @@ internal data class HomeArrow(val x: Float, val y: Float, val dirX: Float, val d
 internal data class GroundSegment(val x0: Float, val z0: Float, val x1: Float, val z1: Float)
 
 /**
- * Yaw and gimbal only, same basis the camera has always used.
+ * Where the horizon crosses the screen. Positive pitch (nose down) lifts it.
+ * Positive roll (right wing down) raises the right end and lowers the left,
+ * so the ground fills the right side of the picture.
+ */
+internal data class HorizonEnds(val centerY: Float, val leftY: Float, val rightY: Float)
+
+internal fun horizonEnds(
+    width: Float,
+    height: Float,
+    gimbalDeg: Float,
+    pitchDeg: Float,
+    rollDeg: Float,
+    fovHRadians: Double,
+): HorizonEnds {
+    val fovV = 2.0 * atan(tan(fovHRadians / 2.0) * (height / width).toDouble())
+    val lookDown = Math.toRadians((-gimbalDeg + pitchDeg).toDouble())
+    val offset = (tan(lookDown) / tan(fovV / 2.0)).toFloat() * (height / 2f)
+    val centerY = height / 2f - offset
+    val roll = (rollDeg * (PI.toFloat() / 180f)).coerceIn(-1.2f, 1.2f)
+    val half = width / 2f
+    val tilt = tan(roll)
+    return HorizonEnds(
+        centerY = centerY,
+        leftY = centerY + half * tilt,
+        rightY = centerY - half * tilt,
+    )
+}
+
+/**
+ * Yaw and gimbal, plus the airframe pitch and roll when those are not level.
  * Positive [CameraPoint.z] is in front of the lens. This does not drop points behind the camera.
+ * [pitchDeg] and [rollDeg] default to level so a yaw-and-gimbal call stays the old basis.
  */
 internal fun cameraPoint(
     worldX: Float,
@@ -467,9 +497,11 @@ internal fun cameraPoint(
     camZ: Float,
     yawDeg: Float,
     gimbalDeg: Float,
+    pitchDeg: Float = 0f,
+    rollDeg: Float = 0f,
 ): CameraPoint? {
     val yaw = yawDeg * (PI.toFloat() / 180f)
-    val pitch = gimbalDeg * (PI.toFloat() / 180f)
+    val pitch = (gimbalDeg - pitchDeg) * (PI.toFloat() / 180f)
     val lookX = sin(yaw) * cos(pitch)
     val lookY = sin(pitch)
     val lookZ = cos(yaw) * cos(pitch)
@@ -486,12 +518,29 @@ internal fun cameraPoint(
     val rz = lookX * upY - lookY * upX
     val rlen = hypot(rx, hypot(ry, rz))
     if (rlen < 1e-4f) return null
-    val rightX = rx / rlen
-    val rightY = ry / rlen
-    val rightZ = rz / rlen
-    val camUpX = rightY * lookZ - rightZ * lookY
-    val camUpY = rightZ * lookX - rightX * lookZ
-    val camUpZ = rightX * lookY - rightY * lookX
+    var rightX = rx / rlen
+    var rightY = ry / rlen
+    var rightZ = rz / rlen
+    var camUpX = rightY * lookZ - rightZ * lookY
+    var camUpY = rightZ * lookX - rightX * lookZ
+    var camUpZ = rightX * lookY - rightY * lookX
+    if (abs(rollDeg) > 0.01f) {
+        val roll = rollDeg * (PI.toFloat() / 180f)
+        val c = cos(roll)
+        val s = sin(roll)
+        val rolledRightX = c * rightX - s * camUpX
+        val rolledRightY = c * rightY - s * camUpY
+        val rolledRightZ = c * rightZ - s * camUpZ
+        val rolledUpX = s * rightX + c * camUpX
+        val rolledUpY = s * rightY + c * camUpY
+        val rolledUpZ = s * rightZ + c * camUpZ
+        rightX = rolledRightX
+        rightY = rolledRightY
+        rightZ = rolledRightZ
+        camUpX = rolledUpX
+        camUpY = rolledUpY
+        camUpZ = rolledUpZ
+    }
     val dx = worldX - camX
     val dy = worldY - camY
     val dz = worldZ - camZ
@@ -633,55 +682,114 @@ private fun DrawScope.drawCamera(state: AircraftState) {
     val width = size.width
     val height = size.height
     val fovH = CAMERA_FOV_H_RADIANS
-    val fovV = 2.0 * atan(tan(fovH / 2.0) * (height / width).toDouble())
-    val above = Math.toRadians((-state.gimbalDeg).toDouble())
-    val offset = (tan(above) / tan(fovV / 2.0)).toFloat() * (height / 2f)
-    val horizon = height / 2f - offset
+    val horizon = horizonEnds(width, height, state.gimbalDeg, state.pitchDeg, state.rollDeg, fovH)
+    val horizonY = horizon.centerY
+    val roll = state.rollDeg * (PI.toFloat() / 180f)
+    val banked = abs(roll) >= 0.01f
 
-    if (horizon > 0f) {
-        val skyBottom = min(horizon, height).coerceAtLeast(1f)
+    if (!banked) {
+        if (horizonY > 0f) {
+            val skyBottom = min(horizonY, height).coerceAtLeast(1f)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(SkyTop, SkyHorizon),
+                    startY = 0f,
+                    endY = skyBottom,
+                ),
+                size = Size(width, skyBottom),
+            )
+        }
+        if (horizonY < height) {
+            val groundTop = max(horizonY, 0f)
+            val groundHeight = (height - groundTop).coerceAtLeast(1f)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(GroundFar, GroundNear),
+                    startY = groundTop,
+                    endY = groundTop + groundHeight,
+                ),
+                topLeft = Offset(0f, groundTop),
+                size = Size(width, groundHeight),
+            )
+        }
+        val band = 28f
+        val bandTop = (horizonY - band).coerceIn(0f, height)
+        val bandBottom = (horizonY + band).coerceIn(0f, height)
+        if (bandBottom > bandTop + 1f) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Color(0x66F4F7FA), Color.Transparent),
+                    startY = horizonY - band,
+                    endY = horizonY + band,
+                ),
+                topLeft = Offset(0f, bandTop),
+                size = Size(width, bandBottom - bandTop),
+            )
+        }
+        if (horizonY in -2f..height + 2f) {
+            drawLine(Color.White.copy(alpha = 0.35f), Offset(0f, horizonY), Offset(width, horizonY), strokeWidth = 2f)
+        }
+    } else {
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(SkyTop, SkyHorizon),
                 startY = 0f,
-                endY = skyBottom,
+                endY = height,
             ),
-            size = Size(width, skyBottom),
+            size = Size(width, height),
         )
-    }
-    if (horizon < height) {
-        val groundTop = max(horizon, 0f)
-        val groundHeight = (height - groundTop).coerceAtLeast(1f)
-        drawRect(
+        val span = hypot(width, height)
+        val dirX = cos(roll)
+        val dirY = -sin(roll)
+        val groundX = sin(roll)
+        val groundY = cos(roll)
+        val cx = width / 2f
+        val ax = cx - dirX * span * 2f
+        val ay = horizonY - dirY * span * 2f
+        val bx = cx + dirX * span * 2f
+        val by = horizonY + dirY * span * 2f
+        val ground = Path().apply {
+            moveTo(ax, ay)
+            lineTo(bx, by)
+            lineTo(bx + groundX * span * 3f, by + groundY * span * 3f)
+            lineTo(ax + groundX * span * 3f, ay + groundY * span * 3f)
+            close()
+        }
+        drawPath(
+            ground,
             brush = Brush.verticalGradient(
                 colors = listOf(GroundFar, GroundNear),
-                startY = groundTop,
-                endY = groundTop + groundHeight,
+                startY = 0f,
+                endY = height,
             ),
-            topLeft = Offset(0f, groundTop),
-            size = Size(width, groundHeight),
         )
-    }
-    val band = 28f
-    val bandTop = (horizon - band).coerceIn(0f, height)
-    val bandBottom = (horizon + band).coerceIn(0f, height)
-    if (bandBottom > bandTop + 1f) {
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color(0x66F4F7FA), Color.Transparent),
-                startY = horizon - band,
-                endY = horizon + band,
-            ),
-            topLeft = Offset(0f, bandTop),
-            size = Size(width, bandBottom - bandTop),
+        drawLine(
+            Color(0x66F4F7FA),
+            Offset(ax, ay),
+            Offset(bx, by),
+            strokeWidth = 56f,
         )
-    }
-    if (horizon in -2f..height + 2f) {
-        drawLine(Color.White.copy(alpha = 0.35f), Offset(0f, horizon), Offset(width, horizon), strokeWidth = 2f)
+        drawLine(
+            Color.White.copy(alpha = 0.35f),
+            Offset(0f, horizon.leftY),
+            Offset(width, horizon.rightY),
+            strokeWidth = 2f,
+        )
     }
 
     fun project(x: Float, y: Float, z: Float): Offset? {
-        val cam = cameraPoint(x, y, z, state.x, state.y, state.z, state.yawDeg, state.gimbalDeg) ?: return null
+        val cam = cameraPoint(
+            x,
+            y,
+            z,
+            state.x,
+            state.y,
+            state.z,
+            state.yawDeg,
+            state.gimbalDeg,
+            state.pitchDeg,
+            state.rollDeg,
+        ) ?: return null
         if (cam.z < 0.2f) return null
         val focal = (width / 2f) / tan(fovH / 2.0).toFloat()
         return Offset(width / 2f + cam.x / cam.z * focal, height / 2f - cam.y / cam.z * focal)
@@ -796,6 +904,8 @@ private fun DrawScope.drawCamera(state: AircraftState) {
         state.z,
         state.yawDeg,
         state.gimbalDeg,
+        state.pitchDeg,
+        state.rollDeg,
     )
     if (homeCam != null) {
         val arrow = homeArrow(homeCam, width, height, fovH)
