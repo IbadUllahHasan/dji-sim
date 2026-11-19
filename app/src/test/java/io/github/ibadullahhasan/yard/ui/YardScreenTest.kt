@@ -1,0 +1,263 @@
+package io.github.ibadullahhasan.yard.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import io.github.ibadullahhasan.yard.input.Pace
+import io.github.ibadullahhasan.yard.sim.AircraftState
+import io.github.ibadullahhasan.yard.sim.SpeedMode
+import io.github.ibadullahhasan.yard.usb.LinkPhase
+import kotlin.math.hypot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class YardScreenTest {
+    @Test
+    fun aLiveLinkHidesTheCableParagraphAndSaysLive() {
+        assertFalse(cableHintVisible(LinkPhase.Connected))
+        assertEquals("Live", statusWord(LinkPhase.Connected, Pace.LIVE))
+        assertFalse(statusWord(LinkPhase.Connected, Pace.LIVE).contains(' '))
+    }
+
+    @Test
+    fun aSlowLinkIsOneWord() {
+        assertFalse(cableHintVisible(LinkPhase.Connected))
+        assertEquals("Slow", statusWord(LinkPhase.Connected, Pace.SLOW))
+    }
+
+    @Test
+    fun silenceWhileConnectedIsOneWord() {
+        assertFalse(cableHintVisible(LinkPhase.Connected))
+        assertEquals("Silent", statusWord(LinkPhase.Connected, Pace.SILENT))
+    }
+
+    @Test
+    fun anUnpluggedLinkKeepsTheCableParagraphAndTheReason() {
+        assertTrue(cableHintVisible(LinkPhase.NoDevice))
+        assertEquals(
+            "No controller. Plug in the bottom port, then tap Connect.",
+            statusWord(LinkPhase.NoDevice, Pace.SILENT),
+        )
+        assertEquals(CableHint, "Bottom USB-C, data cable, phone as host. Leave the clamp cable unplugged.")
+        assertTrue(cableHintVisible(LinkPhase.NeedsPermission))
+        assertEquals(
+            "Allow USB access, then the sticks can be read.",
+            statusWord(LinkPhase.NeedsPermission, Pace.SILENT),
+        )
+        assertTrue(cableHintVisible(LinkPhase.Probing))
+        assertEquals("Looking for the sticks.", statusWord(LinkPhase.Probing, Pace.SILENT))
+        assertTrue(cableHintVisible(LinkPhase.Waiting))
+        assertEquals(
+            "Waiting for the first stick message.",
+            statusWord(LinkPhase.Waiting, Pace.SILENT),
+        )
+        assertTrue(cableHintVisible(LinkPhase.Failed("The cable stopped sending.")))
+        assertEquals(
+            "The cable stopped sending.",
+            statusWord(LinkPhase.Failed("The cable stopped sending."), Pace.SILENT),
+        )
+    }
+
+    @Test
+    fun theTopStripReadsHeightSpeedDistanceAndMode() {
+        val state = AircraftState.start().copy(x = 3f, y = 9f, z = 4f, vx = 0f, vz = 5f)
+        assertEquals(5f, distanceFromPad(state), 0.001f)
+        assertEquals(5f, hypot(state.vx, state.vz), 0.001f)
+        assertEquals("Cine", modeName(SpeedMode.CINE))
+        assertEquals("Normal", modeName(SpeedMode.NORMAL))
+        assertEquals("Sport", modeName(SpeedMode.SPORT))
+        assertEquals(Color.White, modeLabelColor(remoteDriving = true))
+        assertTrue(modeLabelColor(remoteDriving = false) != Color.White)
+    }
+
+    @Test
+    fun stickPadsShrinkAndFadeWhileTheRemoteDrives() {
+        assertEquals(76.dp, stickPadSize(remoteDriving = true))
+        assertEquals(128.dp, stickPadSize(remoteDriving = false))
+        assertTrue(stickPadSize(remoteDriving = true) < stickPadSize(remoteDriving = false))
+        assertEquals(0.32f, stickPadAlpha(remoteDriving = true), 0.001f)
+        assertEquals(1f, stickPadAlpha(remoteDriving = false), 0.001f)
+    }
+
+    @Test
+    fun theGridStaysInsideTheFence() {
+        val lines = yardGridSegments()
+        assertTrue(lines.isNotEmpty())
+        var minX = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var minZ = Float.POSITIVE_INFINITY
+        var maxZ = Float.NEGATIVE_INFINITY
+        for (line in lines) {
+            for ((x, z) in listOf(line.x0 to line.z0, line.x1 to line.z1)) {
+                assertTrue(x in YardFenceBox.minX..YardFenceBox.maxX)
+                assertTrue(z in YardFenceBox.minZ..YardFenceBox.maxZ)
+                minX = kotlin.math.min(minX, x)
+                maxX = kotlin.math.max(maxX, x)
+                minZ = kotlin.math.min(minZ, z)
+                maxZ = kotlin.math.max(maxZ, z)
+            }
+            assertTrue(hypot(line.x1 - line.x0, line.z1 - line.z0) <= YARD_GRID_STEP + 0.01f)
+        }
+        assertEquals(YardFenceBox.minX, minX, 0.01f)
+        assertEquals(YardFenceBox.maxX, maxX, 0.01f)
+        assertEquals(YardFenceBox.minZ, minZ, 0.01f)
+        assertEquals(YardFenceBox.maxZ, maxZ, 0.01f)
+        assertTrue(maxX - minX < 20f)
+        assertTrue(maxZ - minZ < 20f)
+        assertTrue(lines.size < 200)
+    }
+
+    @Test
+    fun farGridLinesFadeOut() {
+        assertTrue(gridLineAlpha(2f) > gridLineAlpha(12f))
+        assertTrue(gridLineAlpha(12f) > gridLineAlpha(24f))
+        assertEquals(0f, gridLineAlpha(40f), 0.001f)
+    }
+
+    @Test
+    fun theYardHasAFenceAPathAnHAndThreeTrees() {
+        assertTrue(YardFenceBox.minX < -1.6f && YardFenceBox.maxX > 1.6f)
+        assertTrue(YardFenceBox.minZ < -1.6f && YardFenceBox.maxZ > 1.6f)
+        val posts = fencePosts()
+        assertTrue(posts.size >= 12)
+        for ((x, z) in posts) {
+            val onX = x == YardFenceBox.minX || x == YardFenceBox.maxX
+            val onZ = z == YardFenceBox.minZ || z == YardFenceBox.maxZ
+            assertTrue(onX || onZ)
+        }
+        assertEquals(posts.size, fenceEdges().size)
+
+        for ((x, z) in YardPath) {
+            assertTrue(x in YardFenceBox.minX..YardFenceBox.maxX)
+            assertTrue(z in YardFenceBox.minZ..YardFenceBox.maxZ)
+        }
+        assertTrue(YardPath.any { it.second <= 1.6f })
+        assertTrue(YardPath.any { it.second > 1.6f })
+
+        assertEquals(3, PadHQuads.size)
+        for (quad in PadHQuads) {
+            for ((x, z) in quad) {
+                assertTrue(kotlin.math.abs(x) < 1.6f)
+                assertTrue(kotlin.math.abs(z) < 1.6f)
+            }
+        }
+
+        assertEquals(3, YardTrees.size)
+        for ((x, z) in YardTrees) {
+            assertTrue(x in YardFenceBox.minX..YardFenceBox.maxX)
+            assertTrue(z in YardFenceBox.minZ..YardFenceBox.maxZ)
+            assertFalse(kotlin.math.abs(x) <= 1.6f && kotlin.math.abs(z) <= 1.6f)
+        }
+    }
+
+    @Test
+    fun theFourPolesStayWhereTheyWere() {
+        assertEquals(listOf(0f to 10f, 7f to 18f, -7f to 18f, 0f to 28f), YardPoles)
+    }
+
+    @Test
+    fun shadowsShrinkAsHeightIncreasesAndStayShort() {
+        val onTheGround = shadowScale(0f)
+        val hover = shadowScale(2f)
+        val high = shadowScale(30f)
+        assertTrue(onTheGround > hover)
+        assertTrue(hover > high)
+        assertTrue(high > 0f)
+        assertTrue(onTheGround <= 1f)
+        assertTrue(shadowLengthMeters(0f, TREE_SHADOW_METERS) <= 2f)
+        assertTrue(shadowLengthMeters(0f, POLE_SHADOW_METERS) <= 2f)
+        assertTrue(shadowLengthMeters(20f, TREE_SHADOW_METERS) < shadowLengthMeters(2f, TREE_SHADOW_METERS))
+    }
+
+    @Test
+    fun noArrowWhenThePadIsInTheView() {
+        val ahead = cameraPoint(
+            worldX = 0f,
+            worldY = 2f,
+            worldZ = 12f,
+            camX = 0f,
+            camY = 2f,
+            camZ = 0f,
+            yawDeg = 0f,
+            gimbalDeg = 0f,
+        )
+        assertNotNull(ahead)
+        assertNull(homeArrow(ahead!!, viewWidth = 1000f, viewHeight = 500f, fovHRadians = CAMERA_FOV_H_RADIANS))
+
+        val lookingDown = cameraPoint(
+            worldX = 0f,
+            worldY = 0.02f,
+            worldZ = 0f,
+            camX = 0f,
+            camY = 2f,
+            camZ = 0f,
+            yawDeg = 0f,
+            gimbalDeg = -90f,
+        )
+        assertNotNull(lookingDown)
+        assertTrue(lookingDown!!.z > 0.2f)
+        assertNull(homeArrow(lookingDown, viewWidth = 1000f, viewHeight = 1800f, fovHRadians = CAMERA_FOV_H_RADIANS))
+    }
+
+    @Test
+    fun anArrowPointsDownWhenThePadIsUnderALevelCamera() {
+        val under = cameraPoint(
+            worldX = 0f,
+            worldY = 0f,
+            worldZ = 0f,
+            camX = 0f,
+            camY = 2f,
+            camZ = 0f,
+            yawDeg = 0f,
+            gimbalDeg = 0f,
+        )
+        assertNotNull(under)
+        assertTrue(under!!.z < 0.2f)
+        val arrow = homeArrow(under, viewWidth = 1080f, viewHeight = 1920f, fovHRadians = CAMERA_FOV_H_RADIANS)
+        assertNotNull(arrow)
+        assertTrue(arrow!!.y > 1920f * 0.8f)
+        assertTrue(arrow.dirY > 0f)
+    }
+
+    @Test
+    fun anArrowSitsOnTheSideWhenThePadIsBehindTheCamera() {
+        val behind = cameraPoint(
+            worldX = 0f,
+            worldY = 0f,
+            worldZ = 0f,
+            camX = 0f,
+            camY = 8f,
+            camZ = 40f,
+            yawDeg = 0f,
+            gimbalDeg = 0f,
+        )
+        assertNotNull(behind)
+        assertTrue(behind!!.z < 0f)
+        val arrow = homeArrow(behind, viewWidth = 1000f, viewHeight = 500f, fovHRadians = CAMERA_FOV_H_RADIANS)
+        assertNotNull(arrow)
+        assertTrue(arrow!!.x < 50f || arrow.x > 950f)
+        assertTrue(arrow.y in 150f..350f)
+    }
+
+    @Test
+    fun anArrowSitsOnTheEdgeWhenThePadIsBesideTheView() {
+        val aside = cameraPoint(
+            worldX = -30f,
+            worldY = 2f,
+            worldZ = 8f,
+            camX = 0f,
+            camY = 2f,
+            camZ = 0f,
+            yawDeg = 0f,
+            gimbalDeg = 0f,
+        )
+        assertNotNull(aside)
+        assertTrue(aside!!.z > 0.2f)
+        val arrow = homeArrow(aside, viewWidth = 1000f, viewHeight = 500f, fovHRadians = CAMERA_FOV_H_RADIANS)
+        assertNotNull(arrow)
+        assertTrue(arrow!!.x > 900f)
+    }
+}
