@@ -29,9 +29,10 @@ class YardScreenTest {
     }
 
     @Test
-    fun silenceWhileConnectedIsOneWord() {
+    fun silenceWhileConnectedSaysTheSticksAreFlying() {
         assertFalse(cableHintVisible(LinkPhase.Connected))
-        assertEquals("Silent", statusWord(LinkPhase.Connected, Pace.SILENT))
+        assertEquals("Silent. On-screen sticks are flying.", statusWord(LinkPhase.Connected, Pace.SILENT))
+        assertEquals("Silent", statusCue(LinkPhase.Connected, Pace.SILENT))
     }
 
     @Test
@@ -279,5 +280,58 @@ class YardScreenTest {
         assertEquals(0f, ahead!!.y, 0.05f)
         assertEquals(0f, right!!.y, 0.05f)
         assertTrue(right.x > 0f)
+    }
+
+    @Test
+    fun eachMapKeepsTheHomePadAndTheYardKeepsItsPieces() {
+        for (map in FlightMap.entries) {
+            assertTrue(builtWorld(map).hasHomePad())
+        }
+        val yard = builtWorld(FlightMap.YARD)
+        assertEquals(4, yard.poleCount)
+        assertEquals(3, yard.treeCount)
+        assertTrue(yard.hasHouse)
+        assertEquals("The fenced yard, the house, and the four poles.", yard.note)
+        val park = builtWorld(FlightMap.PARK)
+        assertTrue(park.hasPond)
+        assertEquals(6, park.treeCount)
+        assertFalse(park.hasHouse)
+        val block = builtWorld(FlightMap.BLOCK)
+        assertTrue(block.hasStreet)
+        assertTrue(block.buildingWest && block.buildingEast)
+    }
+
+    @Test
+    fun solidFacesDrawFartherOnesFirst() {
+        assertEquals(listOf(1, 2, 0), orderByDepth(listOf(1f, 9f, 4f)))
+    }
+
+    @Test
+    fun anUpwardFaceIsBrighterThanOneFacingAwayFromTheLight() {
+        val up = shadeColor(Color.White, 0f, 1f, 0f)
+        val away = shadeColor(Color.White, 0.55f, -0.78f, -0.36f)
+        assertTrue(up.red > away.red)
+    }
+
+    @Test
+    fun switchingMapReturnsToTheOpeningView() {
+        val flying = AircraftState.start().copy(x = 20f, y = 9f, z = 6f, yawDeg = 40f, gimbalDeg = -30f)
+        val same = chooseMap(FlightMap.YARD, FlightMap.YARD, flying)
+        assertEquals(FlightMap.YARD, same.first)
+        assertEquals(20f, same.second.x, 0.01f)
+        val next = chooseMap(FlightMap.YARD, FlightMap.PARK, flying)
+        assertEquals(FlightMap.PARK, next.first)
+        assertEquals(3f, next.second.x, 0.01f)
+        assertEquals(4f, next.second.y, 0.01f)
+        assertEquals(-12f, next.second.z, 0.01f)
+        assertEquals(0f, next.second.yawDeg, 0.01f)
+        assertEquals(-10f, next.second.gimbalDeg, 0.01f)
+        assertEquals(flying.homeX, next.second.homeX, 0.01f)
+    }
+
+    @Test
+    fun wheelBackwardsReversesGimbalDrag() {
+        assertEquals(4f, gimbalDragDelta(4f, invertWheel = false), 0.001f)
+        assertEquals(-4f, gimbalDragDelta(4f, invertWheel = true), 0.001f)
     }
 }

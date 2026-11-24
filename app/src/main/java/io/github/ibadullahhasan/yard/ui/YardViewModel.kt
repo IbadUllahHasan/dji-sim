@@ -38,7 +38,8 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var phase by mutableStateOf<LinkPhase>(LinkPhase.NoDevice)
         private set
-    var showAxes by mutableStateOf(false)
+    internal var map by mutableStateOf(FlightMap.YARD)
+        private set
 
     /** Latest raw stick sample from the controller, before the sideways fixes. */
     var liveRemote by mutableStateOf(Axes.center())
@@ -113,6 +114,24 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
         returnHome = false
         aircraft = AircraftState.start()
         touch = Axes.center()
+    }
+
+    internal fun selectMap(next: FlightMap) {
+        val (chosen, pose) = chooseMap(map, next, aircraft)
+        if (chosen == map) return
+        map = chosen
+        aircraft = pose
+        returnHome = false
+        touch = Axes.center()
+    }
+
+    /** Drag on the picture. Yaw orbits. The wheel switch reverses the gimbal slide. */
+    fun dragLook(yawDeltaDeg: Float, gimbalDeltaDeg: Float) {
+        aircraft = aircraft.copy(
+            yawDeg = wrapDegrees(aircraft.yawDeg + yawDeltaDeg),
+            gimbalDeg = (aircraft.gimbalDeg + gimbalDragDelta(gimbalDeltaDeg, axisMap.invertWheel))
+                .coerceIn(-90f, 0f),
+        )
     }
 
     fun updateMap(next: AxisMap) {

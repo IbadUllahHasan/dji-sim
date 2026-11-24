@@ -3,22 +3,22 @@ package io.github.ibadullahhasan.yard.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -28,9 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,19 +41,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import io.github.ibadullahhasan.yard.input.AxisMap
 import io.github.ibadullahhasan.yard.input.Pace
 import io.github.ibadullahhasan.yard.sim.AircraftState
@@ -140,6 +137,7 @@ internal const val TREE_SHADOW_METERS = 1.5f
 fun YardApp(model: YardViewModel, onConnect: () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE7EEF4), surface = Panel)) {
         var lastFrame by remember { mutableStateOf(0L) }
+        var sidebar by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             while (isActive) {
                 withFrameNanos { frame ->
@@ -150,122 +148,324 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit) {
                 }
             }
         }
-        Box(Modifier.fillMaxSize().background(SkyTop)) {
+        val world = builtWorld(model.map)
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
             Canvas(Modifier.fillMaxSize()) {
-                drawCamera(model.aircraft)
-            }
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(12.dp),
-            ) {
-                TelemetryStrip(model)
-                LinkBar(model, onConnect)
-                val sticks = model.sticksOnScreen()
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    StickPad(
-                        remoteDriving = model.remoteDriving,
-                        label = "Left  up/down and turn",
-                        horizontal = sticks.leftX,
-                        vertical = sticks.leftY,
-                        onChange = { x, y ->
-                            model.onTouch(model.touch.copy(leftX = x, leftY = y))
-                        },
-                        onRelease = { model.onTouch(model.touch.copy(leftX = 0f, leftY = 0f)) },
-                        modifier = Modifier.align(Alignment.BottomStart),
-                    )
-                    StickPad(
-                        remoteDriving = model.remoteDriving,
-                        label = "Right  move",
-                        horizontal = sticks.rightX,
-                        vertical = sticks.rightY,
-                        onChange = { x, y ->
-                            model.onTouch(model.touch.copy(rightX = x, rightY = y))
-                        },
-                        onRelease = { model.onTouch(model.touch.copy(rightX = 0f, rightY = 0f)) },
-                        modifier = Modifier.align(Alignment.BottomEnd),
-                    )
+                drawFlightPicture(model.aircraft, world)
+                val craft = model.aircraft
+                val homeCam = cameraPoint(
+                    craft.homeX,
+                    0.02f,
+                    craft.homeZ,
+                    craft.x,
+                    craft.y,
+                    craft.z,
+                    craft.yawDeg,
+                    craft.gimbalDeg,
+                )
+                if (homeCam != null) {
+                    val arrow = homeArrow(homeCam, size.width, size.height, CAMERA_FOV_H_RADIANS)
+                    if (arrow != null) drawHomeArrow(arrow)
                 }
-                ControlRow(model)
             }
-        }
-        if (model.showAxes) {
-            AxisDialog(model.axisMap, onChange = model::updateMap, onClose = { model.showAxes = false })
+            if (!sidebar) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                var last = down.position
+                                drag(down.id) { change ->
+                                    val dx = change.position.x - last.x
+                                    val dy = change.position.y - last.y
+                                    last = change.position
+                                    model.dragLook(dx * 0.28f, dy * 0.14f)
+                                    if (change.positionChange() != Offset.Zero) change.consume()
+                                }
+                            }
+                        },
+                )
+            }
+            FlightHud(
+                model = model,
+                world = world,
+                onConnect = onConnect,
+                sidebar = sidebar,
+                onSidebar = { sidebar = it },
+            )
         }
     }
 }
 
+private val HudShadow = Shadow(color = Color(0xA6000000), offset = Offset(0f, 1f), blurRadius = 2f)
+private val HudText = TextStyle(shadow = HudShadow)
+
 @Composable
-private fun TelemetryStrip(model: YardViewModel) {
+private fun FlightHud(
+    model: YardViewModel,
+    world: BuiltWorld,
+    onConnect: () -> Unit,
+    sidebar: Boolean,
+    onSidebar: (Boolean) -> Unit,
+) {
     val craft = model.aircraft
-    val speed = hypot(craft.vx, craft.vz)
-    Row(
+    val sticks = model.sticksOnScreen()
+    Box(
         Modifier
-            .fillMaxWidth()
-            .background(Panel, RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
-        Metric("Height", "${format1(craft.y)} m")
-        Metric("Speed", "${format1(speed)} m/s")
-        Metric("From pad", "${format1(distanceFromPad(craft))} m")
-        Column(horizontalAlignment = Alignment.End) {
-            Text("Mode", color = Muted, style = MaterialTheme.typography.labelSmall)
+        Row(
+            Modifier.fillMaxWidth().align(Alignment.TopCenter),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HomeIcon()
             Text(
                 modeName(model.mode),
                 color = modeLabelColor(model.remoteDriving),
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
+                style = HudText,
+                modifier = Modifier.padding(start = 8.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun Metric(label: String, value: String) {
-    Column {
-        Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
-        Text(value, color = Color.White, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LinkBar(model: YardViewModel, onConnect: () -> Unit) {
-    val connected = !cableHintVisible(model.phase)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp)
-            .background(Panel, RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = if (connected) 8.dp else 12.dp),
-    ) {
-        if (!connected) {
-            Text(CableHint, color = Color.White, style = MaterialTheme.typography.bodySmall)
             Text(
                 statusWord(model.phase, model.pace),
                 color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 8.dp),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .widthIn(max = 240.dp)
+                    .background(statusPillColor(model.phase, model.pace), RoundedCornerShape(4.dp))
+                    .clickable { onSidebar(true) }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SpeedMode.entries.forEach { speed ->
+                    val selected = model.mode == speed
+                    Text(
+                        modeName(speed),
+                        color = if (selected) Color.White else Color.White.copy(alpha = 0.62f),
+                        fontWeight = FontWeight.SemiBold,
+                        style = HudText,
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .clickable(enabled = !model.remoteDriving) { model.selectMode(speed) },
+                    )
+                }
+                Text(
+                    "RC",
+                    color = if (model.remoteDriving) Color(0xFFFF5B5B) else Color.White.copy(alpha = 0.35f),
+                    fontWeight = FontWeight.ExtraBold,
+                    style = HudText,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+                MoreButton(onClick = { onSidebar(true) })
+            }
+        }
+        ReturnHomeButton(
+            returning = model.returnHome,
+            enabled = !model.remoteDriving,
+            onClick = { model.toggleReturnHome() },
+            modifier = Modifier.align(Alignment.TopStart).padding(top = 40.dp),
+        )
+        StickPad(
+            remoteDriving = model.remoteDriving,
+            label = "Left  up/down and turn",
+            horizontal = sticks.leftX,
+            vertical = sticks.leftY,
+            onChange = { x, y -> model.onTouch(model.touch.copy(leftX = x, leftY = y)) },
+            onRelease = { model.onTouch(model.touch.copy(leftX = 0f, leftY = 0f)) },
+            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 78.dp),
+        )
+        StickPad(
+            remoteDriving = model.remoteDriving,
+            label = "Right  move",
+            horizontal = sticks.rightX,
+            vertical = sticks.rightY,
+            onChange = { x, y -> model.onTouch(model.touch.copy(rightX = x, rightY = y)) },
+            onRelease = { model.onTouch(model.touch.copy(rightX = 0f, rightY = 0f)) },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 78.dp),
+        )
+        Telemetry(craft, world, Modifier.align(Alignment.BottomStart))
+        Text(
+            "Reset",
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            style = HudText,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .clickable { model.reset() }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+        if (sidebar) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.28f))
+                    .clickable { onSidebar(false) },
+            )
+            SettingsSidebar(
+                model,
+                world,
+                onConnect,
+                onClose = { onSidebar(false) },
+                modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
-        FlowRow(
-            Modifier.fillMaxWidth().padding(top = if (connected) 0.dp else 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    }
+}
+
+@Composable
+private fun HomeIcon() {
+    Canvas(Modifier.size(18.dp)) {
+        val path = Path().apply {
+            moveTo(size.width * 0.5f, size.height * 0.16f)
+            lineTo(size.width * 0.12f, size.height * 0.46f)
+            lineTo(size.width * 0.24f, size.height * 0.46f)
+            lineTo(size.width * 0.24f, size.height * 0.86f)
+            lineTo(size.width * 0.42f, size.height * 0.86f)
+            lineTo(size.width * 0.42f, size.height * 0.62f)
+            lineTo(size.width * 0.58f, size.height * 0.62f)
+            lineTo(size.width * 0.58f, size.height * 0.86f)
+            lineTo(size.width * 0.76f, size.height * 0.86f)
+            lineTo(size.width * 0.76f, size.height * 0.46f)
+            lineTo(size.width * 0.88f, size.height * 0.46f)
+            close()
+        }
+        drawPath(path, Color.White)
+    }
+}
+
+@Composable
+private fun MoreButton(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .background(Color.Black.copy(alpha = 0.28f), RoundedCornerShape(11.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(3) {
+            Box(Modifier.size(3.dp).background(Color.White, CircleShape))
+        }
+    }
+}
+
+@Composable
+private fun ReturnHomeButton(
+    returning: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    Row(
+        modifier.clickable(enabled = enabled, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .background(if (returning) Color.White else Color.Black.copy(alpha = 0.2f), CircleShape)
+                .border(1.5.dp, Color.White, CircleShape),
+            contentAlignment = Alignment.Center,
         ) {
-            if (connected) {
+            Canvas(Modifier.size(14.dp)) {
+                val ink = if (returning) Ink else Color.White
+                drawLine(ink, Offset(size.width / 2f, size.height * 0.82f), Offset(size.width / 2f, size.height * 0.22f), 2f)
+                drawLine(ink, Offset(size.width * 0.22f, size.height * 0.48f), Offset(size.width / 2f, size.height * 0.18f), 2f)
+                drawLine(ink, Offset(size.width * 0.78f, size.height * 0.48f), Offset(size.width / 2f, size.height * 0.18f), 2f)
+            }
+        }
+        Text(
+            if (returning) "Stop return" else "Return home",
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            style = HudText,
+            modifier = Modifier.padding(start = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun Telemetry(craft: io.github.ibadullahhasan.yard.sim.AircraftState, world: BuiltWorld, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Canvas(
+            Modifier
+                .size(54.dp)
+                .background(world.chartFill, RoundedCornerShape(4.dp)),
+        ) {
+            drawMiniMap(craft, world)
+        }
+        Column(Modifier.padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HeightIcon()
                 Text(
-                    statusWord(model.phase, model.pace),
+                    "${format1(craft.y)} m",
                     color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(end = 4.dp),
+                    fontWeight = FontWeight.Bold,
+                    style = HudText,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+                Text(
+                    "${format1(craft.vy)} m/s",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    style = HudText,
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
-            Button(onClick = onConnect) { Text("Connect") }
-            TextButton(onClick = { model.showAxes = true }) { Text("Fix sticks") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DistanceIcon()
+                Text(
+                    "${format1(distanceFromPad(craft))} m",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    style = HudText,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+                Text(
+                    "${format1(hypot(craft.vx, craft.vz))} m/s",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    style = HudText,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun HeightIcon() {
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val h = size.height
+        drawLine(Color.White, Offset(w * 0.12f, h * 0.22f), Offset(w * 0.88f, h * 0.22f), 1.7f)
+        drawLine(Color.White, Offset(w * 0.12f, h * 0.78f), Offset(w * 0.88f, h * 0.78f), 1.7f)
+        drawLine(Color.White, Offset(w * 0.5f, h * 0.68f), Offset(w * 0.5f, h * 0.30f), 1.7f)
+        drawLine(Color.White, Offset(w * 0.30f, h * 0.46f), Offset(w * 0.5f, h * 0.26f), 1.7f)
+        drawLine(Color.White, Offset(w * 0.70f, h * 0.46f), Offset(w * 0.5f, h * 0.26f), 1.7f)
+    }
+}
+
+@Composable
+private fun DistanceIcon() {
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val h = size.height
+        drawLine(Color.White, Offset(w * 0.18f, h * 0.16f), Offset(w * 0.18f, h * 0.84f), 1.7f)
+        drawLine(Color.White, Offset(w * 0.82f, h * 0.16f), Offset(w * 0.82f, h * 0.84f), 1.7f)
+        drawLine(Color.White, Offset(w * 0.28f, h * 0.5f), Offset(w * 0.70f, h * 0.5f), 1.7f)
+        drawLine(Color.White, Offset(w * 0.54f, h * 0.32f), Offset(w * 0.74f, h * 0.5f), 1.7f)
+        drawLine(Color.White, Offset(w * 0.54f, h * 0.68f), Offset(w * 0.74f, h * 0.5f), 1.7f)
     }
 }
 
@@ -273,14 +473,14 @@ private fun LinkBar(model: YardViewModel, onConnect: () -> Unit) {
 internal fun cableHintVisible(phase: LinkPhase): Boolean = phase !is LinkPhase.Connected
 
 /**
- * One word once the cable is up: Live, Slow, or Silent.
+ * Live and Slow stay one word. Silence says the on-screen sticks are flying.
  * Anything else is the reason the link is not up yet.
  */
 internal fun statusWord(phase: LinkPhase, pace: Pace): String = when (phase) {
     LinkPhase.Connected -> when (pace) {
         Pace.LIVE -> "Live"
         Pace.SLOW -> "Slow"
-        Pace.SILENT -> "Silent"
+        Pace.SILENT -> "Silent. On-screen sticks are flying."
     }
     LinkPhase.NoDevice -> "No controller. Plug in the bottom port, then tap Connect."
     LinkPhase.NeedsPermission -> "Allow USB access, then the sticks can be read."
@@ -306,44 +506,19 @@ internal fun stickPadSize(remoteDriving: Boolean): Dp = if (remoteDriving) 76.dp
 
 internal fun stickPadAlpha(remoteDriving: Boolean): Float = if (remoteDriving) 0.32f else 1f
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ControlRow(model: YardViewModel) {
-    FlowRow(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SpeedMode.entries.forEach { speed ->
-            val selected = model.mode == speed
-            Button(
-                onClick = { model.selectMode(speed) },
-                enabled = !model.remoteDriving,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (selected) Color.White else Color(0xFF2A343C),
-                    contentColor = if (selected) Ink else Color.White,
-                    disabledContainerColor = if (selected) Color.White else Color(0xFF2A343C),
-                    disabledContentColor = if (selected) Ink else Color.White,
-                ),
-            ) {
-                Text(modeName(speed))
-            }
-        }
-        val returning = model.returnHome
-        Button(
-            onClick = { model.toggleReturnHome() },
-            enabled = !model.remoteDriving,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (returning) Color.White else Color(0xFF2A343C),
-                contentColor = if (returning) Ink else Color.White,
-                disabledContainerColor = if (returning) Color.White else Color(0xFF2A343C),
-                disabledContentColor = if (returning) Ink else Color.White,
-            ),
-        ) {
-            Text(if (returning) "Stop return" else "Return home")
-        }
-        Button(onClick = { model.reset() }) { Text("Reset") }
+internal fun statusCue(phase: LinkPhase, pace: Pace): String? = when (phase) {
+    LinkPhase.Connected -> when (pace) {
+        Pace.LIVE -> "Live"
+        Pace.SLOW -> "Slow"
+        Pace.SILENT -> "Silent"
     }
+    else -> null
+}
+
+private fun statusPillColor(phase: LinkPhase, pace: Pace): Color = when {
+    phase is LinkPhase.Connected && pace == Pace.LIVE -> Color(0xFF128A45)
+    phase is LinkPhase.Connected && pace == Pace.SLOW -> Color(0xFFC47D00)
+    else -> Color(0xFFE10600)
 }
 
 @Composable
@@ -358,7 +533,7 @@ private fun StickPad(
 ) {
     val enabled = !remoteDriving
     Column(modifier.alpha(stickPadAlpha(remoteDriving)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = Ink)
+        Text(label, color = Color.White, style = HudText)
         Box(
             Modifier
                 .padding(top = 4.dp)
@@ -411,38 +586,137 @@ private fun StickPad(
 }
 
 @Composable
-private fun AxisDialog(map: AxisMap, onChange: (AxisMap) -> Unit, onClose: () -> Unit) {
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
-    Dialog(onDismissRequest = onClose) {
-        Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF1C242B)) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text("If a stick feels backwards", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Toggle("Left stick sideways is backwards", map.invertLeftX) { onChange(map.copy(invertLeftX = it)) }
-                Toggle("Left stick up and down is backwards", map.invertLeftY) { onChange(map.copy(invertLeftY = it)) }
-                Toggle("Right stick sideways is backwards", map.invertRightX) { onChange(map.copy(invertRightX = it)) }
-                Toggle("Right stick forward and back is backwards", map.invertRightY) { onChange(map.copy(invertRightY = it)) }
-                Toggle("Wheel is backwards", map.invertWheel) { onChange(map.copy(invertWheel = it)) }
-                Toggle("Swap sideways and forward on the left stick", map.swapLeftAxes) { onChange(map.copy(swapLeftAxes = it)) }
-                Toggle("Swap sideways and forward on the right stick", map.swapRightAxes) { onChange(map.copy(swapRightAxes = it)) }
-                Toggle("Swap the two sticks", map.swapSticks) { onChange(map.copy(swapSticks = it)) }
-                Button(onClick = onClose, modifier = Modifier.padding(top = 8.dp)) { Text("Done") }
-            }
+private fun SettingsSidebar(
+    model: YardViewModel,
+    world: BuiltWorld,
+    onConnect: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val map = model.axisMap
+    Box(
+        modifier
+            .fillMaxHeight()
+            .fillMaxWidth(0.86f)
+            .widthIn(max = 320.dp)
+            .background(Color(0xF7161618)),
+    ) {
+    Box(Modifier.matchParentSize().clickable { })
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Back",
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable(onClick = onClose).padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
+            )
+            Text("Settings", color = Color.White, fontWeight = FontWeight.Bold)
         }
+        SideHeading("Map")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            MapChip("Yard", model.map == FlightMap.YARD, Modifier.weight(1f)) { model.selectMap(FlightMap.YARD) }
+            MapChip("Park", model.map == FlightMap.PARK, Modifier.weight(1f)) { model.selectMap(FlightMap.PARK) }
+            MapChip("Block", model.map == FlightMap.BLOCK, Modifier.weight(1f)) { model.selectMap(FlightMap.BLOCK) }
+        }
+        Text(world.note, color = Color(0xFFC5D0D8), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+        SideHeading("Connection")
+        Text(CableHint, color = Color.White, style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            val cue = statusCue(model.phase, model.pace)
+            StatusChip("Live", cue == "Live", Modifier.weight(1f))
+            StatusChip("Slow", cue == "Slow", Modifier.weight(1f))
+            StatusChip("Silent", cue == "Silent", Modifier.weight(1f))
+        }
+        Text(
+            statusWord(model.phase, model.pace),
+            color = Color(0xFFC5D0D8),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Button(onClick = onConnect, modifier = Modifier.padding(top = 8.dp)) { Text("Connect") }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Remote driving", color = Color.White)
+            Text(if (model.remoteDriving) "On" else "Off", color = Color.White, fontWeight = FontWeight.SemiBold)
+        }
+        Text(
+            "On, the pads shrink and fade and ignore drags. Off, they stay full size.",
+            color = Color(0xFFC5D0D8),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        SideHeading("Joystick logic")
+        Text(
+            "These change the on-screen sticks. Backwards reverses that direction. A swap trades which stick, or which way, does the job. The wheel toggle reverses dragging the picture up and down.",
+            color = Color(0xFFC5D0D8),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Toggle("Left stick sideways is backwards", map.invertLeftX) { model.updateMap(map.copy(invertLeftX = it)) }
+        Toggle("Left stick up and down is backwards", map.invertLeftY) { model.updateMap(map.copy(invertLeftY = it)) }
+        Toggle("Right stick sideways is backwards", map.invertRightX) { model.updateMap(map.copy(invertRightX = it)) }
+        Toggle("Right stick forward and back is backwards", map.invertRightY) { model.updateMap(map.copy(invertRightY = it)) }
+        Toggle("Wheel is backwards", map.invertWheel) { model.updateMap(map.copy(invertWheel = it)) }
+        Toggle("Swap sideways and forward on the left stick", map.swapLeftAxes) { model.updateMap(map.copy(swapLeftAxes = it)) }
+        Toggle("Swap sideways and forward on the right stick", map.swapRightAxes) { model.updateMap(map.copy(swapRightAxes = it)) }
+        Toggle("Swap the two sticks", map.swapSticks) { model.updateMap(map.copy(swapSticks = it)) }
+    }
     }
 }
 
 @Composable
+private fun SideHeading(title: String) {
+    Text(
+        title.uppercase(),
+        color = Color(0xFF9AA4AD),
+        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.labelSmall,
+        modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun MapChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) Ink else Color.White,
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier
+            .background(if (selected) Color.White else Color(0xFF2A2A2E), RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 7.dp),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
+}
+
+@Composable
+private fun StatusChip(label: String, selected: Boolean, modifier: Modifier) {
+    Text(
+        label,
+        color = if (selected) Ink else Color.White,
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier
+            .background(if (selected) Color.White else Color(0xFF2A2A2E), RoundedCornerShape(8.dp))
+            .padding(vertical = 7.dp),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
+}
+
+@Composable
 private fun Toggle(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Color.White, modifier = Modifier.weight(1f).padding(end = 8.dp))
         Checkbox(checked = checked, onCheckedChange = onChecked)
-        Text(label, color = Color.White, modifier = Modifier.weight(1f))
     }
 }
 
@@ -646,189 +920,6 @@ internal fun fenceEdges(): List<GroundSegment> {
         val b = posts[(i + 1) % posts.size]
         GroundSegment(a.first, a.second, b.first, b.second)
     }
-}
-
-private fun DrawScope.drawCamera(state: AircraftState) {
-    val width = size.width
-    val height = size.height
-    val fovH = CAMERA_FOV_H_RADIANS
-    val horizonY = horizonEnds(width, height, state.gimbalDeg, fovH).centerY
-
-    if (horizonY > 0f) {
-        val skyBottom = min(horizonY, height).coerceAtLeast(1f)
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(SkyTop, SkyHorizon),
-                startY = 0f,
-                endY = skyBottom,
-            ),
-            size = Size(width, skyBottom),
-        )
-    }
-    if (horizonY < height) {
-        val groundTop = max(horizonY, 0f)
-        val groundHeight = (height - groundTop).coerceAtLeast(1f)
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(GroundFar, GroundNear),
-                startY = groundTop,
-                endY = groundTop + groundHeight,
-            ),
-            topLeft = Offset(0f, groundTop),
-            size = Size(width, groundHeight),
-        )
-    }
-    val band = 28f
-    val bandTop = (horizonY - band).coerceIn(0f, height)
-    val bandBottom = (horizonY + band).coerceIn(0f, height)
-    if (bandBottom > bandTop + 1f) {
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color(0x66F4F7FA), Color.Transparent),
-                startY = horizonY - band,
-                endY = horizonY + band,
-            ),
-            topLeft = Offset(0f, bandTop),
-            size = Size(width, bandBottom - bandTop),
-        )
-    }
-    if (horizonY in -2f..height + 2f) {
-        drawLine(Color.White.copy(alpha = 0.35f), Offset(0f, horizonY), Offset(width, horizonY), strokeWidth = 2f)
-    }
-
-    fun project(x: Float, y: Float, z: Float): Offset? {
-        val cam = cameraPoint(
-            x,
-            y,
-            z,
-            state.x,
-            state.y,
-            state.z,
-            state.yawDeg,
-            state.gimbalDeg,
-        ) ?: return null
-        if (cam.z < 0.2f) return null
-        val focal = (width / 2f) / tan(fovH / 2.0).toFloat()
-        return Offset(width / 2f + cam.x / cam.z * focal, height / 2f - cam.y / cam.z * focal)
-    }
-
-    fun line(a: Offset?, b: Offset?, color: Color, stroke: Float) {
-        if (a == null || b == null) return
-        val margin = max(width, height)
-        fun near(p: Offset) = p.x in -margin..width + margin && p.y in -margin..height + margin
-        if (!near(a) && !near(b)) return
-        val aa = Offset(a.x.coerceIn(-margin, width + margin), a.y.coerceIn(-margin, height + margin))
-        val bb = Offset(b.x.coerceIn(-margin, width + margin), b.y.coerceIn(-margin, height + margin))
-        drawLine(color, aa, bb, strokeWidth = stroke)
-    }
-
-    fun fillQuad(corners: List<Pair<Float, Float>>, y: Float, color: Color) {
-        val pts = corners.map { project(it.first, y, it.second) }
-        if (pts.any { it == null }) return
-        val path = Path().apply {
-            moveTo(pts[0]!!.x, pts[0]!!.y)
-            for (i in 1 until pts.size) lineTo(pts[i]!!.x, pts[i]!!.y)
-            close()
-        }
-        drawPath(path, color)
-    }
-
-    fun groundShadow(px: Float, pz: Float, baseLength: Float) {
-        val scale = shadowScale(state.y)
-        val len = shadowLengthMeters(state.y, baseLength)
-        val w = 0.28f * scale
-        val alpha = (0.16f + 0.2f * scale).coerceIn(0.08f, 0.36f)
-        fillQuad(
-            listOf(
-                px - w to pz,
-                px + len to pz - w * 0.25f,
-                px + len * 0.9f to pz + len * 0.55f,
-                px - w * 0.15f to pz + w,
-            ),
-            y = 0.012f,
-            color = Color.Black.copy(alpha = alpha),
-        )
-    }
-
-    for (segment in yardGridSegments()) {
-        val midX = (segment.x0 + segment.x1) / 2f
-        val midZ = (segment.z0 + segment.z1) / 2f
-        val alpha = gridLineAlpha(hypot(midX - state.x, midZ - state.z))
-        if (alpha <= 0.01f) continue
-        line(
-            project(segment.x0, 0.004f, segment.z0),
-            project(segment.x1, 0.004f, segment.z1),
-            GridRgb.copy(alpha = alpha),
-            1.5f,
-        )
-    }
-
-    fillQuad(YardPath, 0.01f, PathColor)
-
-    for ((px, pz) in YardPoles) groundShadow(px, pz, POLE_SHADOW_METERS)
-    for ((tx, tz) in YardTrees) groundShadow(tx, tz, TREE_SHADOW_METERS)
-
-    fillQuad(
-        listOf(-1.6f to -1.6f, 1.6f to -1.6f, 1.6f to 1.6f, -1.6f to 1.6f),
-        y = 0.02f,
-        color = Pad,
-    )
-    for (quad in PadHQuads) fillQuad(quad, 0.04f, Mark)
-
-    val home = project(state.homeX, 0.03f, state.homeZ)
-    val homeEdge = project(state.homeX + 1.35f, 0.03f, state.homeZ)
-    if (home != null && homeEdge != null) {
-        val radius = hypot(homeEdge.x - home.x, homeEdge.y - home.y)
-        if (radius in 2f..480f) {
-            drawCircle(Color.White.copy(alpha = 0.92f), radius = radius, center = home, style = Stroke(width = 2.5f))
-        }
-    }
-
-    for (edge in fenceEdges()) {
-        line(project(edge.x0, 0.42f, edge.z0), project(edge.x1, 0.42f, edge.z1), FenceColor, 3f)
-        line(project(edge.x0, 0.9f, edge.z0), project(edge.x1, 0.9f, edge.z1), FenceColor, 3f)
-    }
-    for ((px, pz) in fencePosts()) {
-        line(project(px, 0f, pz), project(px, 1.05f, pz), FenceColor, 4f)
-    }
-
-    for ((tx, tz) in YardTrees) {
-        val base = project(tx, 0f, tz)
-        val top = project(tx, 1.7f, tz)
-        line(base, top, Trunk, 5f)
-        if (base != null && top != null) {
-            val trunkPx = hypot(top.x - base.x, top.y - base.y)
-            if (trunkPx > 1.5f) {
-                drawCircle(Canopy, radius = trunkPx * 1.2f, center = top)
-            }
-        }
-    }
-
-    for ((px, pz) in YardPoles) {
-        line(project(px, 0f, pz), project(px, 3.2f, pz), Pole, 4f)
-        val cap = project(px, 3.2f, pz)
-        if (cap != null && cap.x in -20f..width + 20f && cap.y in -20f..height + 20f) {
-            drawCircle(Pole, radius = 7f, center = cap)
-        }
-    }
-
-    val homeCam = cameraPoint(
-        state.homeX,
-        0.02f,
-        state.homeZ,
-        state.x,
-        state.y,
-        state.z,
-        state.yawDeg,
-        state.gimbalDeg,
-    )
-    if (homeCam != null) {
-        val arrow = homeArrow(homeCam, width, height, fovH)
-        if (arrow != null) drawHomeArrow(arrow)
-    }
-
-    drawLine(Color.White.copy(alpha = 0.9f), Offset(width / 2f - 14f, height / 2f), Offset(width / 2f + 14f, height / 2f), 2f)
-    drawLine(Color.White.copy(alpha = 0.9f), Offset(width / 2f, height / 2f - 14f), Offset(width / 2f, height / 2f + 14f), 2f)
 }
 
 private fun DrawScope.drawHomeArrow(arrow: HomeArrow) {
