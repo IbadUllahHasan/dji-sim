@@ -113,7 +113,7 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
         toggleSidebar()
     }
 
-    fun onRemotePower() {
+    fun onRemoteCameraMode() {
         reset()
     }
 

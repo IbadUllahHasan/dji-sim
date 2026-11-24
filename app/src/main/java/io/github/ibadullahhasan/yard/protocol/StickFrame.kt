@@ -30,6 +30,9 @@ object StickFrame {
     /** Fn, byte 29. The same button word the public RC reader names "fn". */
     private const val FUNCTION = 0x02
 
+    /** Camera mode switch, byte 29. The same reader names this bit "photo_video". */
+    private const val CAMERA_MODE = 0x04
+
     /**
      * Default map from the public reader: right horizontal at 13, right vertical at 16,
      * left vertical at 19, left horizontal at 22, wheel at 25. Those labels disagreed
@@ -79,15 +82,11 @@ object StickFrame {
     fun functionDown(frame: ByteArray): Boolean? = buttonBit(frame, FUNCTION)
 
     /**
-     * Aircraft power is not a named bit on this reply. The same reader that names
-     * Fn 0x02, photo/video 0x04, shutter 0x60, and return-to-home 0x80 says the
-     * power button is not in the packet. A button frame is therefore not a power press.
+     * Camera mode switch is bit 0x04 of byte 29. That is the photo/video press.
+     * It is not Fn, not return-to-home, and not the flight-mode byte.
      * Null when this frame is not a button reply.
      */
-    fun powerDown(frame: ByteArray): Boolean? {
-        if (buttonReplyWord(frame) == null) return null
-        return false
-    }
+    fun cameraModeDown(frame: ByteArray): Boolean? = buttonBit(frame, CAMERA_MODE)
 
     private fun buttonBit(frame: ByteArray, mask: Int): Boolean? {
         if (buttonReplyWord(frame) == null) return null

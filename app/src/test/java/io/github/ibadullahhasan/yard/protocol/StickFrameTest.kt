@@ -109,21 +109,19 @@ class StickFrameTest {
     }
 
     @Test
-    fun functionAndPowerStayOffTheModeAndReturnBits() {
+    fun cameraModeIsPhotoVideoAndNotFnReturnOrFlightMode() {
+        assertEquals(true, StickFrame.cameraModeDown(buttonReply(0x0004)))
+        assertEquals(false, StickFrame.functionDown(buttonReply(0x0004)))
+        assertEquals(false, StickFrame.returningHome(buttonReply(0x0004)))
+        assertEquals(SpeedMode.SPORT, StickFrame.flightMode(buttonReply(0x0004)))
+        assertEquals(true, StickFrame.cameraModeDown(buttonReply(0x2004)))
+        assertEquals(SpeedMode.CINE, StickFrame.flightMode(buttonReply(0x2004)))
+        assertEquals(false, StickFrame.cameraModeDown(buttonReply(0x0002)))
+        assertEquals(false, StickFrame.cameraModeDown(buttonReply(0x0080)))
+        assertEquals(false, StickFrame.cameraModeDown(buttonReply(0x1000)))
+        assertEquals(false, StickFrame.cameraModeDown(buttonReply(0x0060)))
         assertEquals(true, StickFrame.functionDown(buttonReply(0x0002)))
-        assertEquals(false, StickFrame.powerDown(buttonReply(0x0002)))
-        assertEquals(false, StickFrame.powerDown(buttonReply(0x0001)))
-        assertEquals(false, StickFrame.powerDown(buttonReply(0x0004)))
-        assertEquals(false, StickFrame.powerDown(buttonReply(0x0060)))
-        assertEquals(false, StickFrame.powerDown(buttonReply(0x0080)))
-        assertEquals(false, StickFrame.functionDown(buttonReply(0x0001)))
-        assertEquals(SpeedMode.SPORT, StickFrame.flightMode(buttonReply(0x0003)))
-        assertEquals(false, StickFrame.returningHome(buttonReply(0x0003)))
-        assertEquals(false, StickFrame.functionDown(buttonReply(0x2080)))
-        assertEquals(false, StickFrame.powerDown(buttonReply(0x2080)))
-        assertEquals(SpeedMode.CINE, StickFrame.flightMode(buttonReply(0x2080)))
-        assertNull(StickFrame.functionDown(StickFrame.reply(1024, 1024, 1024, 1024, 1024)))
-        assertNull(StickFrame.powerDown(StickFrame.reply(1024, 1024, 1024, 1024, 1024)))
+        assertNull(StickFrame.cameraModeDown(StickFrame.reply(1024, 1024, 1024, 1024, 1024)))
     }
 
     @Test

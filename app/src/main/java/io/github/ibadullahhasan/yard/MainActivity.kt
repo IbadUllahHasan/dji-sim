@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
             model::onRemoteMode,
             model::onRemoteReturn,
             model::onRemoteFunction,
-            model::onRemotePower,
+            model::onRemoteCameraMode,
         )
         link.start()
         setContent {

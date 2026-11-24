@@ -41,7 +41,7 @@ class RcLink(
     private val onMode: (SpeedMode) -> Unit = {},
     private val onReturn: (Boolean) -> Unit = {},
     private val onFunction: () -> Unit = {},
-    private val onPower: () -> Unit = {},
+    private val onCameraMode: () -> Unit = {},
 ) {
     private val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
     private val main = Handler(Looper.getMainLooper())
@@ -52,7 +52,7 @@ class RcLink(
     private var worker: Thread? = null
     private var openPort: BytePort? = null
     private val functionEdge = PressEdge()
-    private val powerEdge = PressEdge()
+    private val cameraEdge = PressEdge()
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context, intent: Intent) {
@@ -188,8 +188,8 @@ class RcLink(
                         StickFrame.functionDown(frame)?.let { held ->
                             if (functionEdge.rising(held)) publishFunction()
                         }
-                        StickFrame.powerDown(frame)?.let { held ->
-                            if (powerEdge.rising(held)) publishPower()
+                        StickFrame.cameraModeDown(frame)?.let { held ->
+                            if (cameraEdge.rising(held)) publishCameraMode()
                         }
                         val axes = StickFrame.parse(frame) ?: continue
                         lastFrame = System.currentTimeMillis()
@@ -221,8 +221,8 @@ class RcLink(
         main.post { onFunction() }
     }
 
-    private fun publishPower() {
-        main.post { onPower() }
+    private fun publishCameraMode() {
+        main.post { onCameraMode() }
     }
 }
 
