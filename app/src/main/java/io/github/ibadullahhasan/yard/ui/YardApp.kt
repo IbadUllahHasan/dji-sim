@@ -41,13 +41,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -163,9 +161,6 @@ internal val PadHQuads: List<List<Pair<Float, Float>>> = listOf(
     listOf(-0.78f to -0.14f, 0.78f to -0.14f, 0.78f to 0.14f, -0.78f to 0.14f),
 )
 
-internal const val POLE_SHADOW_METERS = 1.15f
-internal const val TREE_SHADOW_METERS = 1.5f
-
 @Composable
 fun YardApp(model: YardViewModel, onConnect: () -> Unit, onDisconnect: () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE7EEF4), surface = Panel)) {
@@ -244,9 +239,6 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit, onDisconnect: () -> Uni
     }
 }
 
-private val HudShadow = Shadow(color = Color(0xA6000000), offset = Offset(0f, 1f), blurRadius = 2f)
-private val HudText = TextStyle(shadow = HudShadow)
-
 @Composable
 private fun FlightHud(
     model: YardViewModel,
@@ -273,7 +265,6 @@ private fun FlightHud(
                 modeName(model.mode),
                 color = modeLabelColor(model.remoteDriving),
                 fontWeight = FontWeight.Bold,
-                style = HudText,
                 modifier = Modifier.padding(start = 8.dp),
             )
             Text(
@@ -300,7 +291,6 @@ private fun FlightHud(
                         modeName(speed),
                         color = if (selected) Color.White else Color.White.copy(alpha = 0.62f),
                         fontWeight = FontWeight.SemiBold,
-                        style = HudText,
                         modifier = Modifier
                             .padding(horizontal = 4.dp)
                             .clickable(enabled = !model.remoteDriving) { model.selectMode(speed) },
@@ -310,7 +300,6 @@ private fun FlightHud(
                     "RC",
                     color = if (model.remoteDriving) Color(0xFFFF5B5B) else Color.White.copy(alpha = 0.35f),
                     fontWeight = FontWeight.ExtraBold,
-                    style = HudText,
                     modifier = Modifier.padding(horizontal = 6.dp),
                 )
                 MoreButton(onClick = { model.toggleSidebar() })
@@ -345,7 +334,6 @@ private fun FlightHud(
             "Reset",
             color = Color.White,
             fontWeight = FontWeight.Bold,
-            style = HudText,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .clickable { model.reset() }
@@ -437,7 +425,6 @@ private fun ReturnHomeButton(
             if (returning) "Stop return" else "Return home",
             color = Color.White,
             fontWeight = FontWeight.SemiBold,
-            style = HudText,
             modifier = Modifier.padding(start = 6.dp),
         )
     }
@@ -460,14 +447,12 @@ private fun Telemetry(craft: io.github.ibadullahhasan.yard.sim.AircraftState, wo
                     "${format1(craft.y)} m",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    style = HudText,
                     modifier = Modifier.padding(start = 6.dp),
                 )
                 Text(
                     "${format1(craft.vy)} m/s",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    style = HudText,
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
@@ -477,14 +462,12 @@ private fun Telemetry(craft: io.github.ibadullahhasan.yard.sim.AircraftState, wo
                     "${format1(distanceFromPad(craft))} m",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    style = HudText,
                     modifier = Modifier.padding(start = 6.dp),
                 )
                 Text(
                     "${format1(hypot(craft.vx, craft.vz))} m/s",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    style = HudText,
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
@@ -689,7 +672,7 @@ private fun StickPad(
 ) {
     val enabled = !remoteDriving
     Column(modifier.alpha(stickPadAlpha(remoteDriving)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = Color.White, style = HudText)
+        Text(label, color = Color.White)
         Box(
             Modifier
                 .padding(top = 4.dp)
@@ -1052,15 +1035,6 @@ internal fun homeArrow(
         dirY = dy,
     )
 }
-
-/** Ground marks shrink as the aircraft climbs, so height is visible in the picture. */
-internal fun shadowScale(heightMeters: Float): Float {
-    val height = heightMeters.coerceAtLeast(0f)
-    return (1f / (1f + height * 0.12f)).coerceIn(0.12f, 1f)
-}
-
-internal fun shadowLengthMeters(heightMeters: Float, baseMeters: Float): Float =
-    baseMeters * shadowScale(heightMeters)
 
 /** Near lines stay readable. Lines past the yard dissolve into the horizon haze. */
 internal fun gridLineAlpha(distanceMeters: Float): Float {
