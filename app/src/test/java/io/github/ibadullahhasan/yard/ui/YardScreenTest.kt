@@ -284,8 +284,12 @@ class YardScreenTest {
         assertTrue(leftHudPadding(988) < leftHudPadding(700))
         assertTrue(TopHudPadding < 12.dp)
         assertFalse(JOYSTICK_LOGIC_OPENS_EXPANDED)
-        assertEquals("1.1", APP_VERSION)
+        assertEquals("1.2", APP_VERSION)
         assertTrue(ScreenChangelog.size >= 8)
+        assertEquals(
+            "Joystick logic had no arrow; it now has a dropdown arrow.",
+            ScreenChangelog.last(),
+        )
         assertTrue(SidebarScrim.alpha > 0.4f)
         assertEquals(SidebarScrim.red, SidebarScrim.green, 0.08f)
         assertEquals(SidebarScrim.green, SidebarScrim.blue, 0.08f)

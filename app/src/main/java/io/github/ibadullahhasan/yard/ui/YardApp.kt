@@ -83,7 +83,7 @@ internal val NotConnectedRed = Color(0xFFE10600)
 /** Grey cover over the picture while settings are open. */
 internal val SidebarScrim = Color(0xB38E949B)
 
-internal const val APP_VERSION = "1.1"
+internal const val APP_VERSION = "1.2"
 
 /** Landscape width, in dp, of a wide phone such as an S23 Ultra. */
 internal const val WIDE_PHONE_WIDTH_DP = 800
@@ -107,6 +107,7 @@ internal val ScreenChangelog = listOf(
     "Joystick logic starts collapsed.",
     "The aircraft and the pad stay inside the map, with a short arrow toward whichever is off it.",
     "The function button opens and closes settings. One aircraft power press resets.",
+    "Joystick logic had no arrow; it now has a dropdown arrow.",
 )
 private val Pole = Color(0xFFF2C14E)
 private val Pad = Color(0xFFF4F1EA)
@@ -823,12 +824,21 @@ private fun SettingsSidebar(
             modifier = Modifier.padding(top = 8.dp),
         )
         SideHeading("Joystick logic")
-        Text(
-            if (joystickOpen) "Hide joystick logic" else "Joystick logic",
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clickable { joystickOpen = !joystickOpen }.padding(vertical = 4.dp),
-        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { joystickOpen = !joystickOpen }
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (joystickOpen) "Hide joystick logic" else "Joystick logic",
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+            )
+            JoystickArrow(open = joystickOpen)
+        }
         if (joystickOpen) {
             Text(
                 "These change the on-screen sticks. Backwards reverses that direction. A swap trades which stick, or which way, does the job. The wheel toggle reverses dragging the picture up and down.",
@@ -852,6 +862,17 @@ private fun SettingsSidebar(
                 .clickable(onClickLabel = "What changed", onClick = onChangelog),
         )
     }
+    }
+}
+
+@Composable
+private fun JoystickArrow(open: Boolean) {
+    Canvas(Modifier.size(18.dp)) {
+        val midX = size.width * 0.5f
+        val wingY = if (open) size.height * 0.62f else size.height * 0.36f
+        val tipY = if (open) size.height * 0.34f else size.height * 0.64f
+        drawLine(Color.White, Offset(size.width * 0.22f, wingY), Offset(midX, tipY), strokeWidth = 2.dp.toPx())
+        drawLine(Color.White, Offset(midX, tipY), Offset(size.width * 0.78f, wingY), strokeWidth = 2.dp.toPx())
     }
 }
 
