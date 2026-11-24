@@ -1,5 +1,7 @@
 package io.github.ibadullahhasan.yard.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,6 +16,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -41,7 +45,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,7 +54,6 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.ibadullahhasan.yard.input.AxisMap
@@ -80,10 +84,7 @@ private val Muted = Color(0xFF9AABBA)
 internal val LiveGreen = Color(0xFF128A45)
 internal val NotConnectedRed = Color(0xFFE10600)
 
-/** Grey cover over the picture while settings are open. */
-internal val SidebarScrim = Color(0xB38E949B)
-
-internal const val APP_VERSION = "1.1"
+internal const val APP_VERSION = "1.2"
 
 /** Landscape width, in dp, of a wide phone such as an S23 Ultra. */
 internal const val WIDE_PHONE_WIDTH_DP = 800
@@ -98,9 +99,9 @@ internal const val JOYSTICK_LOGIC_OPENS_EXPANDED = false
 internal const val MINIMAP_HALF_METERS = 36f
 
 internal val ScreenChangelog = listOf(
-    "Settings slide in from the right over a grey scrim.",
+    "Settings slide in from the right. The picture stays clear, and Back is an arrow.",
     "Connect is Not connected in red, and Connected in the Live green. A live link asks before it drops.",
-    "The version is 1.1. It sits at the bottom of settings and opens this list.",
+    "The version is 1.2. It sits in grey at the bottom of settings and opens this list.",
     "The status and navigation bars are hidden, and the top readout sits higher.",
     "The phone stays landscape.",
     "The left readout sits further left on a wide phone.",
@@ -185,40 +186,6 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit, onDisconnect: () -> Uni
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             Canvas(Modifier.fillMaxSize()) {
                 drawFlightPicture(model.aircraft, world)
-                val craft = model.aircraft
-                val homeCam = cameraPoint(
-                    craft.homeX,
-                    0.02f,
-                    craft.homeZ,
-                    craft.x,
-                    craft.y,
-                    craft.z,
-                    craft.yawDeg,
-                    craft.gimbalDeg,
-                )
-                if (homeCam != null) {
-                    val arrow = homeArrow(homeCam, size.width, size.height, CAMERA_FOV_H_RADIANS)
-                    if (arrow != null) drawHomeArrow(arrow)
-                }
-            }
-            if (!model.sidebarOpen) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown()
-                                var last = down.position
-                                drag(down.id) { change ->
-                                    val dx = change.position.x - last.x
-                                    val dy = change.position.y - last.y
-                                    last = change.position
-                                    model.dragLook(dx * 0.28f, dy * 0.14f)
-                                    if (change.positionChange() != Offset.Zero) change.consume()
-                                }
-                            }
-                        },
-                )
             }
             FlightHud(
                 model = model,
@@ -243,8 +210,7 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit, onDisconnect: () -> Uni
     }
 }
 
-private val HudShadow = Shadow(color = Color(0xA6000000), offset = Offset(0f, 1f), blurRadius = 2f)
-private val HudText = TextStyle(shadow = HudShadow)
+private val HudText = TextStyle.Default
 
 @Composable
 private fun FlightHud(
@@ -257,6 +223,13 @@ private fun FlightHud(
     val craft = model.aircraft
     val sticks = model.sticksOnScreen()
     val left = leftHudPadding(LocalConfiguration.current.screenWidthDp)
+    val slide = remember { Animatable(if (model.sidebarOpen) 1f else 0f) }
+    var showPanel by remember { mutableStateOf(model.sidebarOpen) }
+    LaunchedEffect(model.sidebarOpen) {
+        if (model.sidebarOpen) showPanel = true
+        slide.animateTo(if (model.sidebarOpen) 1f else 0f, tween(220))
+        if (!model.sidebarOpen) showPanel = false
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -268,26 +241,7 @@ private fun FlightHud(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HomeIcon()
-            Text(
-                modeName(model.mode),
-                color = modeLabelColor(model.remoteDriving),
-                fontWeight = FontWeight.Bold,
-                style = HudText,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-            Text(
-                statusWord(model.phase, model.pace),
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .widthIn(max = 240.dp)
-                    .background(statusPillColor(model.phase, model.pace), RoundedCornerShape(4.dp))
-                    .clickable { model.toggleSidebar() }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
+            Spacer(Modifier.weight(1f))
             Row(
                 Modifier.weight(1f),
                 horizontalArrangement = Arrangement.End,
@@ -315,48 +269,42 @@ private fun FlightHud(
                 MoreButton(onClick = { model.toggleSidebar() })
             }
         }
-        ReturnHomeButton(
-            returning = model.returnHome,
-            enabled = !model.remoteDriving,
-            onClick = { model.toggleReturnHome() },
-            modifier = Modifier.align(Alignment.TopStart).padding(top = 40.dp),
-        )
         StickPad(
             remoteDriving = model.remoteDriving,
-            label = "Left  up/down and turn",
             horizontal = sticks.leftX,
             vertical = sticks.leftY,
             onChange = { x, y -> model.onTouch(model.touch.copy(leftX = x, leftY = y)) },
             onRelease = { model.onTouch(model.touch.copy(leftX = 0f, leftY = 0f)) },
-            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 78.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 72.dp),
         )
-        StickPad(
-            remoteDriving = model.remoteDriving,
-            label = "Right  move",
-            horizontal = sticks.rightX,
-            vertical = sticks.rightY,
-            onChange = { x, y -> model.onTouch(model.touch.copy(rightX = x, rightY = y)) },
-            onRelease = { model.onTouch(model.touch.copy(rightX = 0f, rightY = 0f)) },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 78.dp),
-        )
-        Telemetry(craft, world, Modifier.align(Alignment.BottomStart))
-        Text(
-            "Reset",
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            style = HudText,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .clickable { model.reset() }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        )
-        if (model.sidebarOpen) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(SidebarScrim)
-                    .clickable { model.closeSidebar() },
+        Column(Modifier.align(Alignment.BottomEnd), horizontalAlignment = Alignment.End) {
+            StickPad(
+                remoteDriving = model.remoteDriving,
+                horizontal = sticks.rightX,
+                vertical = sticks.rightY,
+                onChange = { x, y -> model.onTouch(model.touch.copy(rightX = x, rightY = y)) },
+                onRelease = { model.onTouch(model.touch.copy(rightX = 0f, rightY = 0f)) },
+                modifier = Modifier,
             )
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReturnHomeButton(
+                    returning = model.returnHome,
+                    enabled = !model.remoteDriving,
+                    onClick = { model.toggleReturnHome() },
+                    modifier = Modifier,
+                )
+                Text(
+                    "Reset",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clickable { model.reset() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+        Telemetry(craft, world, Modifier.align(Alignment.BottomStart))
+        if (showPanel) {
             SettingsSidebar(
                 model,
                 world,
@@ -364,7 +312,9 @@ private fun FlightHud(
                 onAskDisconnect,
                 onChangelog,
                 onClose = model::closeSidebar,
-                modifier = Modifier.align(Alignment.CenterEnd),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .offset(x = 320.dp * (1f - slide.value)),
             )
         }
     }
@@ -670,16 +620,9 @@ internal fun statusCue(phase: LinkPhase, pace: Pace): String? = when (phase) {
     else -> null
 }
 
-private fun statusPillColor(phase: LinkPhase, pace: Pace): Color = when {
-    phase is LinkPhase.Connected && pace == Pace.LIVE -> Color(0xFF128A45)
-    phase is LinkPhase.Connected && pace == Pace.SLOW -> Color(0xFFC47D00)
-    else -> Color(0xFFE10600)
-}
-
 @Composable
 private fun StickPad(
     remoteDriving: Boolean,
-    label: String,
     horizontal: Float,
     vertical: Float,
     onChange: (Float, Float) -> Unit,
@@ -687,8 +630,7 @@ private fun StickPad(
     modifier: Modifier,
 ) {
     val enabled = !remoteDriving
-    Column(modifier.alpha(stickPadAlpha(remoteDriving)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = Color.White, style = HudText)
+    Box(modifier.alpha(stickPadAlpha(remoteDriving))) {
         Box(
             Modifier
                 .padding(top = 4.dp)
@@ -767,13 +709,33 @@ private fun SettingsSidebar(
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            BackArrow(onClick = onClose)
+            Text("Settings", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        Button(
+            onClick = {
+                if (connectPressAsksBeforeDisconnect(model.phase)) onAskDisconnect() else onConnect()
+            },
+            modifier = Modifier.padding(top = 8.dp),
+            elevation = flatElevation(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = connectColor(model.phase),
+                contentColor = Color.White,
+            ),
+        ) { Text(connectLabel(model.phase)) }
+        if (cableHintVisible(model.phase)) {
             Text(
-                "Back",
+                CableHint,
+                color = Color.White,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Text(
+                statusWord(model.phase, model.pace),
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable(onClick = onClose).padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
+                modifier = Modifier.padding(top = 6.dp),
             )
-            Text("Settings", color = Color.White, fontWeight = FontWeight.Bold)
         }
         SideHeading("Map")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -782,56 +744,15 @@ private fun SettingsSidebar(
             MapChip("Block", model.map == FlightMap.BLOCK, Modifier.weight(1f)) { model.selectMap(FlightMap.BLOCK) }
         }
         Text(world.note, color = Color(0xFFC5D0D8), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
-        SideHeading("Connection")
-        if (cableHintVisible(model.phase)) {
-            Text(CableHint, color = Color.White, style = MaterialTheme.typography.bodySmall)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            val cue = statusCue(model.phase, model.pace)
-            StatusChip("Live", cue == "Live", Modifier.weight(1f))
-            StatusChip("Slow", cue == "Slow", Modifier.weight(1f))
-            StatusChip("Silent", cue == "Silent", Modifier.weight(1f))
-        }
-        Text(
-            statusWord(model.phase, model.pace),
-            color = Color(0xFFC5D0D8),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        Button(
-            onClick = {
-                if (connectPressAsksBeforeDisconnect(model.phase)) onAskDisconnect() else onConnect()
-            },
-            modifier = Modifier.padding(top = 8.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = connectColor(model.phase),
-                contentColor = Color.White,
-            ),
-        ) { Text(connectLabel(model.phase)) }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Remote driving", color = Color.White)
-            Text(if (model.remoteDriving) "On" else "Off", color = Color.White, fontWeight = FontWeight.SemiBold)
-        }
-        Text(
-            "On, the pads shrink and fade and ignore drags. Off, they stay full size.",
-            color = Color(0xFFC5D0D8),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        SideHeading("Joystick logic")
         Text(
             if (joystickOpen) "Hide joystick logic" else "Joystick logic",
             color = Color.White,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clickable { joystickOpen = !joystickOpen }.padding(vertical = 4.dp),
+            modifier = Modifier.clickable { joystickOpen = !joystickOpen }.padding(top = 14.dp, bottom = 4.dp),
         )
         if (joystickOpen) {
             Text(
-                "These change the on-screen sticks. Backwards reverses that direction. A swap trades which stick, or which way, does the job. The wheel toggle reverses dragging the picture up and down.",
+                "These change how the remote sticks are read. Backwards reverses that direction. A swap trades which stick, or which way, does the job.",
                 color = Color(0xFFC5D0D8),
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -856,6 +777,35 @@ private fun SettingsSidebar(
 }
 
 @Composable
+private fun BackArrow(onClick: () -> Unit) {
+    Canvas(
+        Modifier
+            .size(40.dp)
+            .clickable(onClickLabel = "Back", onClick = onClick),
+    ) {
+        val path = Path().apply {
+            moveTo(size.width * 0.62f, size.height * 0.28f)
+            lineTo(size.width * 0.34f, size.height * 0.50f)
+            lineTo(size.width * 0.62f, size.height * 0.72f)
+        }
+        drawPath(
+            path,
+            Color.White,
+            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+@Composable
+private fun flatElevation() = ButtonDefaults.buttonElevation(
+    defaultElevation = 0.dp,
+    pressedElevation = 0.dp,
+    focusedElevation = 0.dp,
+    hoveredElevation = 0.dp,
+    disabledElevation = 0.dp,
+)
+
+@Composable
 private fun SideHeading(title: String) {
     Text(
         title.uppercase(),
@@ -875,19 +825,6 @@ private fun MapChip(label: String, selected: Boolean, modifier: Modifier, onClic
         modifier = modifier
             .background(if (selected) Color.White else Color(0xFF2A2A2E), RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 7.dp),
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-    )
-}
-
-@Composable
-private fun StatusChip(label: String, selected: Boolean, modifier: Modifier) {
-    Text(
-        label,
-        color = if (selected) Ink else Color.White,
-        fontWeight = FontWeight.SemiBold,
-        modifier = modifier
-            .background(if (selected) Color.White else Color(0xFF2A2A2E), RoundedCornerShape(8.dp))
             .padding(vertical = 7.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )

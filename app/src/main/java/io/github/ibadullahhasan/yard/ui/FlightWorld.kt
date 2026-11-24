@@ -127,7 +127,7 @@ private class WorldBuilder {
     fun push(list: MutableList<WorldFace>, pts: List<Vec3>, n: Vec3, color: Color, bias: Float = 0f, edge: Boolean = false) {
         val len = hypot(n.x, hypot(n.y, n.z)).coerceAtLeast(1e-4f)
         val normal = Vec3(n.x / len, n.y / len, n.z / len)
-        list += WorldFace(pts, normal, shadeColor(color, normal.x, normal.y, normal.z), bias, edge)
+        list += WorldFace(pts, normal, color, bias, edge)
     }
 
     fun addBox(
@@ -638,29 +638,35 @@ internal fun DrawScope.drawMiniMap(state: AircraftState, world: BuiltWorld) {
             }
         }
     }
+    val margin = 9f
+    fun placed(worldX: Float, worldZ: Float): MapGlyph {
+        val rawX = px(worldX)
+        val rawY = pz(worldZ)
+        val vx = rawX - cx
+        val vy = rawY - cy
+        val len = hypot(vx, vy)
+        return MapGlyph(
+            x = rawX.coerceIn(margin, w - margin),
+            y = rawY.coerceIn(margin, h - margin),
+            offMap = rawX < margin || rawX > w - margin || rawY < margin || rawY > h - margin,
+            outX = if (len < 1f) 0f else vx / len,
+            outY = if (len < 1f) 0f else vy / len,
+        )
+    }
+    fun edge(mark: MapGlyph) {
+        if (!mark.offMap || hypot(mark.outX, mark.outY) < 0.2f) return
+        val tipX = (mark.x + mark.outX * 7f).coerceIn(1.5f, w - 1.5f)
+        val tipY = (mark.y + mark.outY * 7f).coerceIn(1.5f, h - 1.5f)
+        drawLine(Color.White, Offset(mark.x, mark.y), Offset(tipX, tipY), 1.5f)
+    }
+    val pad = placed(state.homeX, state.homeZ)
+    drawCircle(Color(0xFFF4F1EA), radius = 3.5f, center = Offset(pad.x, pad.y))
+    edge(pad)
+    val craft = placed(state.x, state.z)
+    edge(craft)
     val yaw = state.yawDeg * (PI.toFloat() / 180f)
-    val layout = minimapLayout(state.x, state.z, state.yawDeg, state.homeX, state.homeZ, min(w, h), 8f)
-    val ox = layout.aircraft.x + (w - min(w, h)) / 2f
-    val oy = layout.aircraft.y + (h - min(w, h)) / 2f
-    if (layout.aircraft.offMap) {
-        drawLine(
-            Color.White,
-            Offset(ox, oy),
-            Offset(ox + layout.aircraft.outX * 10f, oy + layout.aircraft.outY * 10f),
-            1.5f,
-        )
-    }
-    if (layout.pad.offMap) {
-        val px = layout.pad.x + (w - min(w, h)) / 2f
-        val py = layout.pad.y + (h - min(w, h)) / 2f
-        drawCircle(Color.White, radius = 3f, center = Offset(px, py))
-        drawLine(
-            Color.White,
-            Offset(px, py),
-            Offset(px + layout.pad.outX * 10f, py + layout.pad.outY * 10f),
-            1.5f,
-        )
-    }
+    val ox = craft.x
+    val oy = craft.y
     val tip = Offset(ox + sin(yaw) * -5f, oy - cos(yaw) * 5f)
     val left = Offset(ox + sin(yaw) * 4f - cos(yaw) * 3.5f, oy + cos(yaw) * 4f - sin(yaw) * 3.5f)
     val right = Offset(ox + sin(yaw) * 4f + cos(yaw) * 3.5f, oy + cos(yaw) * 4f + sin(yaw) * 3.5f)
