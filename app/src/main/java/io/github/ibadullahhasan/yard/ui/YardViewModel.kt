@@ -3,7 +3,6 @@ package io.github.ibadullahhasan.yard.ui
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -42,8 +41,8 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
     internal var map by mutableStateOf(FlightMap.YARD)
         private set
 
-    /** Each function press. The screen toggles the sidebar from this count. */
-    var functionPresses by mutableIntStateOf(0)
+    /** Settings drawer. The flight screen opens and closes it. */
+    var sidebarOpen by mutableStateOf(false)
         private set
 
     /** Latest raw stick sample from the controller, before the sideways fixes. */
@@ -111,7 +110,7 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onRemoteFunction() {
-        functionPresses += 1
+        toggleSidebar()
     }
 
     fun onRemotePower() {
@@ -123,6 +122,7 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
         returnHome = !returnHome
     }
 
+    /** Puts the aircraft back over the pad. The flight screen calls this for Reset. */
     fun reset() {
         returnHome = false
         aircraft = AircraftState.start()
@@ -145,6 +145,21 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
             gimbalDeg = (aircraft.gimbalDeg + gimbalDragDelta(gimbalDeltaDeg, axisMap.invertWheel))
                 .coerceIn(-90f, 0f),
         )
+    }
+
+    /** Opens the settings sidebar. The flight screen can call this. */
+    fun openSidebar() {
+        sidebarOpen = true
+    }
+
+    /** Closes the settings sidebar. The flight screen can call this. */
+    fun closeSidebar() {
+        sidebarOpen = false
+    }
+
+    /** Opens the sidebar when it is closed, and closes it when it is open. */
+    fun toggleSidebar() {
+        sidebarOpen = !sidebarOpen
     }
 
     fun updateMap(next: AxisMap) {

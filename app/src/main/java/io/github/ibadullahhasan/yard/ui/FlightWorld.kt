@@ -639,8 +639,28 @@ internal fun DrawScope.drawMiniMap(state: AircraftState, world: BuiltWorld) {
         }
     }
     val yaw = state.yawDeg * (PI.toFloat() / 180f)
-    val ox = px(state.x)
-    val oy = pz(state.z)
+    val layout = minimapLayout(state.x, state.z, state.yawDeg, state.homeX, state.homeZ, min(w, h), 8f)
+    val ox = layout.aircraft.x + (w - min(w, h)) / 2f
+    val oy = layout.aircraft.y + (h - min(w, h)) / 2f
+    if (layout.aircraft.offMap) {
+        drawLine(
+            Color.White,
+            Offset(ox, oy),
+            Offset(ox + layout.aircraft.outX * 10f, oy + layout.aircraft.outY * 10f),
+            1.5f,
+        )
+    }
+    if (layout.pad.offMap) {
+        val px = layout.pad.x + (w - min(w, h)) / 2f
+        val py = layout.pad.y + (h - min(w, h)) / 2f
+        drawCircle(Color.White, radius = 3f, center = Offset(px, py))
+        drawLine(
+            Color.White,
+            Offset(px, py),
+            Offset(px + layout.pad.outX * 10f, py + layout.pad.outY * 10f),
+            1.5f,
+        )
+    }
     val tip = Offset(ox + sin(yaw) * -5f, oy - cos(yaw) * 5f)
     val left = Offset(ox + sin(yaw) * 4f - cos(yaw) * 3.5f, oy + cos(yaw) * 4f - sin(yaw) * 3.5f)
     val right = Offset(ox + sin(yaw) * 4f + cos(yaw) * 3.5f, oy + cos(yaw) * 4f + sin(yaw) * 3.5f)

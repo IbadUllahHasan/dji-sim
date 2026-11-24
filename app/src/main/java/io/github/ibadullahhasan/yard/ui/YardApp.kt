@@ -11,19 +11,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -48,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +75,39 @@ private val GroundNear = Color(0xFF7C9858)
 private val Ink = Color(0xFF172026)
 private val Panel = Color(0xCC101418)
 private val Muted = Color(0xFF9AABBA)
+
+/** Same green the Live box uses. Connected is drawn in it. */
+internal val LiveGreen = Color(0xFF128A45)
+internal val NotConnectedRed = Color(0xFFE10600)
+
+/** Grey cover over the picture while settings are open. */
+internal val SidebarScrim = Color(0xB38E949B)
+
+internal const val APP_VERSION = "1.1"
+
+/** Landscape width, in dp, of a wide phone such as an S23 Ultra. */
+internal const val WIDE_PHONE_WIDTH_DP = 800
+
+/** The top readout sits in the space the status bar used to take. */
+internal val TopHudPadding = 4.dp
+
+/** Joystick logic starts collapsed and opens in place. */
+internal const val JOYSTICK_LOGIC_OPENS_EXPANDED = false
+
+/** Half the minimap's world window. Farther than this, a mark sits on the edge. */
+internal const val MINIMAP_HALF_METERS = 36f
+
+internal val ScreenChangelog = listOf(
+    "Settings slide in from the right over a grey scrim.",
+    "Connect is Not connected in red, and Connected in the Live green. A live link asks before it drops.",
+    "The version is 1.1. It sits at the bottom of settings and opens this list.",
+    "The status and navigation bars are hidden, and the top readout sits higher.",
+    "The phone stays landscape.",
+    "The left readout sits further left on a wide phone.",
+    "Joystick logic starts collapsed.",
+    "The aircraft and the pad stay inside the map, with a short arrow toward whichever is off it.",
+    "The function button opens and closes settings. One aircraft power press resets.",
+)
 private val Pole = Color(0xFFF2C14E)
 private val Pad = Color(0xFFF4F1EA)
 private val PathColor = Color(0xFFD2C0A0)
@@ -134,10 +166,11 @@ internal const val POLE_SHADOW_METERS = 1.15f
 internal const val TREE_SHADOW_METERS = 1.5f
 
 @Composable
-fun YardApp(model: YardViewModel, onConnect: () -> Unit) {
+fun YardApp(model: YardViewModel, onConnect: () -> Unit, onDisconnect: () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE7EEF4), surface = Panel)) {
         var lastFrame by remember { mutableStateOf(0L) }
-        var sidebar by remember { mutableStateOf(false) }
+        var confirmDisconnect by remember { mutableStateOf(false) }
+        var showChangelog by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             while (isActive) {
                 withFrameNanos { frame ->
@@ -168,7 +201,7 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit) {
                     if (arrow != null) drawHomeArrow(arrow)
                 }
             }
-            if (!sidebar) {
+            if (!model.sidebarOpen) {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -191,9 +224,21 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit) {
                 model = model,
                 world = world,
                 onConnect = onConnect,
-                sidebar = sidebar,
-                onSidebar = { sidebar = it },
+                onAskDisconnect = { confirmDisconnect = true },
+                onChangelog = { showChangelog = true },
             )
+        }
+        if (confirmDisconnect) {
+            DisconnectDialog(
+                onDisconnect = {
+                    confirmDisconnect = false
+                    onDisconnect()
+                },
+                onCancel = { confirmDisconnect = false },
+            )
+        }
+        if (showChangelog) {
+            ChangelogDialog(onClose = { showChangelog = false })
         }
     }
 }
@@ -206,16 +251,17 @@ private fun FlightHud(
     model: YardViewModel,
     world: BuiltWorld,
     onConnect: () -> Unit,
-    sidebar: Boolean,
-    onSidebar: (Boolean) -> Unit,
+    onAskDisconnect: () -> Unit,
+    onChangelog: () -> Unit,
 ) {
     val craft = model.aircraft
     val sticks = model.sticksOnScreen()
+    val left = leftHudPadding(LocalConfiguration.current.screenWidthDp)
     Box(
         Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(top = TopHudPadding, bottom = 8.dp, end = 10.dp)
+            .padding(start = left),
     ) {
         Row(
             Modifier.fillMaxWidth().align(Alignment.TopCenter),
@@ -239,7 +285,7 @@ private fun FlightHud(
                     .padding(start = 8.dp)
                     .widthIn(max = 240.dp)
                     .background(statusPillColor(model.phase, model.pace), RoundedCornerShape(4.dp))
-                    .clickable { onSidebar(true) }
+                    .clickable { model.toggleSidebar() }
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
             Row(
@@ -266,7 +312,7 @@ private fun FlightHud(
                     style = HudText,
                     modifier = Modifier.padding(horizontal = 6.dp),
                 )
-                MoreButton(onClick = { onSidebar(true) })
+                MoreButton(onClick = { model.toggleSidebar() })
             }
         }
         ReturnHomeButton(
@@ -304,18 +350,20 @@ private fun FlightHud(
                 .clickable { model.reset() }
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         )
-        if (sidebar) {
+        if (model.sidebarOpen) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.28f))
-                    .clickable { onSidebar(false) },
+                    .background(SidebarScrim)
+                    .clickable { model.closeSidebar() },
             )
             SettingsSidebar(
                 model,
                 world,
                 onConnect,
-                onClose = { onSidebar(false) },
+                onAskDisconnect,
+                onChangelog,
+                onClose = model::closeSidebar,
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
@@ -506,6 +554,113 @@ internal fun stickPadSize(remoteDriving: Boolean): Dp = if (remoteDriving) 76.dp
 
 internal fun stickPadAlpha(remoteDriving: Boolean): Float = if (remoteDriving) 0.32f else 1f
 
+internal fun connectLabel(phase: LinkPhase): String =
+    if (phase is LinkPhase.Connected) "Connected" else "Not connected"
+
+internal fun connectColor(phase: LinkPhase): Color =
+    if (phase is LinkPhase.Connected) LiveGreen else NotConnectedRed
+
+/** A live link asks before it drops. Anything else connects immediately. */
+internal fun connectPressAsksBeforeDisconnect(phase: LinkPhase): Boolean = phase is LinkPhase.Connected
+
+/** Less left inset on a wide landscape phone, so the picture keeps the margin. */
+internal fun leftHudPadding(screenWidthDp: Int): Dp =
+    if (screenWidthDp >= WIDE_PHONE_WIDTH_DP) 2.dp else 12.dp
+
+internal data class MapGlyph(
+    val x: Float,
+    val y: Float,
+    val offMap: Boolean,
+    val outX: Float,
+    val outY: Float,
+)
+
+internal data class MinimapLayout(
+    val aircraft: MapGlyph,
+    val pad: MapGlyph,
+    val yawDeg: Float,
+)
+
+/**
+ * North-up mark. The window is a fixed size around [centerX]/[centerZ].
+ * A mark past the window sits on the inner edge, and [MapGlyph.outX]/[MapGlyph.outY]
+ * point toward where it really is.
+ */
+internal fun minimapPoint(
+    worldX: Float,
+    worldZ: Float,
+    centerX: Float,
+    centerZ: Float,
+    sizePx: Float,
+    marginPx: Float,
+    halfMeters: Float = MINIMAP_HALF_METERS,
+): MapGlyph {
+    val half = (sizePx / 2f - marginPx).coerceAtLeast(1f)
+    val span = halfMeters.coerceAtLeast(1f)
+    val scale = half / span
+    val rawX = sizePx / 2f + (worldX - centerX) * scale
+    val rawY = sizePx / 2f - (worldZ - centerZ) * scale
+    val minC = marginPx
+    val maxC = sizePx - marginPx
+    val vx = rawX - sizePx / 2f
+    val vy = rawY - sizePx / 2f
+    val len = hypot(vx, vy)
+    return MapGlyph(
+        x = rawX.coerceIn(minC, maxC),
+        y = rawY.coerceIn(minC, maxC),
+        offMap = rawX < minC || rawX > maxC || rawY < minC || rawY > maxC,
+        outX = if (len < 1f) 0f else vx / len,
+        outY = if (len < 1f) 0f else vy / len,
+    )
+}
+
+/** The window stays on the midpoint, so a long flight pins both marks to opposite edges. */
+internal fun minimapLayout(
+    aircraftX: Float,
+    aircraftZ: Float,
+    yawDeg: Float,
+    homeX: Float,
+    homeZ: Float,
+    sizePx: Float,
+    marginPx: Float,
+    halfMeters: Float = MINIMAP_HALF_METERS,
+): MinimapLayout {
+    val centerX = (aircraftX + homeX) / 2f
+    val centerZ = (aircraftZ + homeZ) / 2f
+    return MinimapLayout(
+        aircraft = minimapPoint(aircraftX, aircraftZ, centerX, centerZ, sizePx, marginPx, halfMeters),
+        pad = minimapPoint(homeX, homeZ, centerX, centerZ, sizePx, marginPx, halfMeters),
+        yawDeg = yawDeg,
+    )
+}
+
+@Composable
+private fun DisconnectDialog(onDisconnect: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Disconnect") },
+        text = { Text("Stop reading the remote?") },
+        confirmButton = { Button(onClick = onDisconnect) { Text("Disconnect") } },
+        dismissButton = { Button(onClick = onCancel) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun ChangelogDialog(onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(APP_VERSION) },
+        text = {
+            Column {
+                ScreenChangelog.forEach { line ->
+                    Text(line, modifier = Modifier.padding(bottom = 8.dp))
+                }
+            }
+        },
+        confirmButton = { Button(onClick = onClose) { Text("Close") } },
+    )
+}
+
 internal fun statusCue(phase: LinkPhase, pace: Pace): String? = when (phase) {
     LinkPhase.Connected -> when (pace) {
         Pace.LIVE -> "Live"
@@ -590,9 +745,12 @@ private fun SettingsSidebar(
     model: YardViewModel,
     world: BuiltWorld,
     onConnect: () -> Unit,
+    onAskDisconnect: () -> Unit,
+    onChangelog: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var joystickOpen by remember { mutableStateOf(JOYSTICK_LOGIC_OPENS_EXPANDED) }
     val map = model.axisMap
     Box(
         modifier
@@ -625,7 +783,9 @@ private fun SettingsSidebar(
         }
         Text(world.note, color = Color(0xFFC5D0D8), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
         SideHeading("Connection")
-        Text(CableHint, color = Color.White, style = MaterialTheme.typography.bodySmall)
+        if (cableHintVisible(model.phase)) {
+            Text(CableHint, color = Color.White, style = MaterialTheme.typography.bodySmall)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             val cue = statusCue(model.phase, model.pace)
             StatusChip("Live", cue == "Live", Modifier.weight(1f))
@@ -638,7 +798,16 @@ private fun SettingsSidebar(
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 8.dp),
         )
-        Button(onClick = onConnect, modifier = Modifier.padding(top = 8.dp)) { Text("Connect") }
+        Button(
+            onClick = {
+                if (connectPressAsksBeforeDisconnect(model.phase)) onAskDisconnect() else onConnect()
+            },
+            modifier = Modifier.padding(top = 8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = connectColor(model.phase),
+                contentColor = Color.White,
+            ),
+        ) { Text(connectLabel(model.phase)) }
         Row(
             Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -655,18 +824,33 @@ private fun SettingsSidebar(
         )
         SideHeading("Joystick logic")
         Text(
-            "These change the on-screen sticks. Backwards reverses that direction. A swap trades which stick, or which way, does the job. The wheel toggle reverses dragging the picture up and down.",
-            color = Color(0xFFC5D0D8),
-            style = MaterialTheme.typography.bodySmall,
+            if (joystickOpen) "Hide joystick logic" else "Joystick logic",
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable { joystickOpen = !joystickOpen }.padding(vertical = 4.dp),
         )
-        Toggle("Left stick sideways is backwards", map.invertLeftX) { model.updateMap(map.copy(invertLeftX = it)) }
-        Toggle("Left stick up and down is backwards", map.invertLeftY) { model.updateMap(map.copy(invertLeftY = it)) }
-        Toggle("Right stick sideways is backwards", map.invertRightX) { model.updateMap(map.copy(invertRightX = it)) }
-        Toggle("Right stick forward and back is backwards", map.invertRightY) { model.updateMap(map.copy(invertRightY = it)) }
-        Toggle("Wheel is backwards", map.invertWheel) { model.updateMap(map.copy(invertWheel = it)) }
-        Toggle("Swap sideways and forward on the left stick", map.swapLeftAxes) { model.updateMap(map.copy(swapLeftAxes = it)) }
-        Toggle("Swap sideways and forward on the right stick", map.swapRightAxes) { model.updateMap(map.copy(swapRightAxes = it)) }
-        Toggle("Swap the two sticks", map.swapSticks) { model.updateMap(map.copy(swapSticks = it)) }
+        if (joystickOpen) {
+            Text(
+                "These change the on-screen sticks. Backwards reverses that direction. A swap trades which stick, or which way, does the job. The wheel toggle reverses dragging the picture up and down.",
+                color = Color(0xFFC5D0D8),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Toggle("Left stick sideways is backwards", map.invertLeftX) { model.updateMap(map.copy(invertLeftX = it)) }
+            Toggle("Left stick up and down is backwards", map.invertLeftY) { model.updateMap(map.copy(invertLeftY = it)) }
+            Toggle("Right stick sideways is backwards", map.invertRightX) { model.updateMap(map.copy(invertRightX = it)) }
+            Toggle("Right stick forward and back is backwards", map.invertRightY) { model.updateMap(map.copy(invertRightY = it)) }
+            Toggle("Wheel is backwards", map.invertWheel) { model.updateMap(map.copy(invertWheel = it)) }
+            Toggle("Swap sideways and forward on the left stick", map.swapLeftAxes) { model.updateMap(map.copy(swapLeftAxes = it)) }
+            Toggle("Swap sideways and forward on the right stick", map.swapRightAxes) { model.updateMap(map.copy(swapRightAxes = it)) }
+            Toggle("Swap the two sticks", map.swapSticks) { model.updateMap(map.copy(swapSticks = it)) }
+        }
+        Text(
+            APP_VERSION,
+            color = Muted,
+            modifier = Modifier
+                .padding(top = 16.dp, bottom = 8.dp)
+                .clickable(onClickLabel = "What changed", onClick = onChangelog),
+        )
     }
     }
 }

@@ -4,5 +4,7 @@
         <item name="android:statusBarColor">#101418</item>
         <item name="android:navigationBarColor">#101418</item>
         <item name="android:windowBackground">#101418</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 </resources>
