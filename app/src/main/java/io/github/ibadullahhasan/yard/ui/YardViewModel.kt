@@ -40,6 +40,10 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var showAxes by mutableStateOf(false)
 
+    /** Settings drawer. The flight screen opens and closes it. */
+    var sidebarOpen by mutableStateOf(false)
+        private set
+
     /** Latest raw stick sample from the controller, before the sideways fixes. */
     var liveRemote by mutableStateOf(Axes.center())
         private set
@@ -109,10 +113,26 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
         returnHome = !returnHome
     }
 
+    /** Puts the aircraft back over the pad. The flight screen calls this for Reset. */
     fun reset() {
         returnHome = false
         aircraft = AircraftState.start()
         touch = Axes.center()
+    }
+
+    /** Opens the settings sidebar. The flight screen can call this. */
+    fun openSidebar() {
+        sidebarOpen = true
+    }
+
+    /** Closes the settings sidebar. The flight screen can call this. */
+    fun closeSidebar() {
+        sidebarOpen = false
+    }
+
+    /** Opens the sidebar when it is closed, and closes it when it is open. */
+    fun toggleSidebar() {
+        sidebarOpen = !sidebarOpen
     }
 
     fun updateMap(next: AxisMap) {

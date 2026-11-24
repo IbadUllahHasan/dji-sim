@@ -262,6 +262,116 @@ class YardScreenTest {
     }
 
     @Test
+    fun connectIsNotConnectedUntilTheLinkIsLive() {
+        assertEquals("Not connected", connectLabel(LinkPhase.NoDevice))
+        assertEquals("Not connected", connectLabel(LinkPhase.Waiting))
+        assertEquals("Not connected", connectLabel(LinkPhase.Failed("The cable stopped sending.")))
+        assertEquals(NotConnectedRed, connectColor(LinkPhase.NoDevice))
+        assertFalse(connectPressAsksBeforeDisconnect(LinkPhase.NoDevice))
+
+        assertEquals("Connected", connectLabel(LinkPhase.Connected))
+        assertEquals(LiveGreen, connectColor(LinkPhase.Connected))
+        assertEquals(Color(0xFF128A45), LiveGreen)
+        assertTrue(connectPressAsksBeforeDisconnect(LinkPhase.Connected))
+    }
+
+    @Test
+    fun aWidePhonePullsTheLeftHudLeftAndTheTopHudSitsHigh() {
+        assertEquals(12.dp, leftHudPadding(700))
+        assertEquals(2.dp, leftHudPadding(823))
+        assertEquals(2.dp, leftHudPadding(988))
+        assertTrue(leftHudPadding(988) < leftHudPadding(700))
+        assertTrue(TopHudPadding < 12.dp)
+        assertFalse(JOYSTICK_LOGIC_OPENS_EXPANDED)
+        assertEquals("1.1", APP_VERSION)
+        assertTrue(ScreenChangelog.size >= 8)
+        assertTrue(SidebarScrim.alpha > 0.4f)
+        assertEquals(SidebarScrim.red, SidebarScrim.green, 0.08f)
+        assertEquals(SidebarScrim.green, SidebarScrim.blue, 0.08f)
+    }
+
+    @Test
+    fun aFarAircraftStaysInsideTheMapAndPointsOut() {
+        val size = 100f
+        val margin = 10f
+        val glyph = minimapPoint(
+            worldX = 400f,
+            worldZ = 400f,
+            centerX = 0f,
+            centerZ = 0f,
+            sizePx = size,
+            marginPx = margin,
+        )
+        assertTrue(glyph.offMap)
+        assertEquals(size - margin, glyph.x, 0.5f)
+        assertEquals(margin, glyph.y, 0.5f)
+        assertTrue(glyph.x in margin..size - margin)
+        assertTrue(glyph.y in margin..size - margin)
+        assertTrue(glyph.outX > 0.4f)
+        assertTrue(glyph.outY < -0.4f)
+    }
+
+    @Test
+    fun aFarPadStaysInsideTheMapAndPointsOut() {
+        val size = 80f
+        val margin = 8f
+        val pad = minimapPoint(
+            worldX = 0f,
+            worldZ = 0f,
+            centerX = 200f,
+            centerZ = 0f,
+            sizePx = size,
+            marginPx = margin,
+        )
+        assertTrue(pad.offMap)
+        assertEquals(margin, pad.x, 0.5f)
+        assertTrue(pad.x in margin..size - margin)
+        assertTrue(pad.y in margin..size - margin)
+        assertTrue(pad.outX < -0.5f)
+    }
+
+    @Test
+    fun flyingFarKeepsTheAircraftAndThePadInsideWithHeading() {
+        val size = 80f
+        val margin = 8f
+        val layout = minimapLayout(
+            aircraftX = 300f,
+            aircraftZ = 0f,
+            yawDeg = 90f,
+            homeX = 0f,
+            homeZ = 0f,
+            sizePx = size,
+            marginPx = margin,
+        )
+        for (mark in listOf(layout.aircraft, layout.pad)) {
+            assertTrue(mark.x in margin..size - margin)
+            assertTrue(mark.y in margin..size - margin)
+            assertTrue(mark.offMap)
+        }
+        assertTrue(layout.aircraft.outX > 0f)
+        assertTrue(layout.pad.outX < 0f)
+        assertEquals(90f, layout.yawDeg, 0.01f)
+    }
+
+    @Test
+    fun aShortHopLeavesBothMarksOffTheEdge() {
+        val layout = minimapLayout(
+            aircraftX = 4f,
+            aircraftZ = 6f,
+            yawDeg = 20f,
+            homeX = 0f,
+            homeZ = 0f,
+            sizePx = 80f,
+            marginPx = 8f,
+        )
+        assertFalse(layout.aircraft.offMap)
+        assertFalse(layout.pad.offMap)
+        assertTrue(layout.aircraft.x > layout.pad.x)
+        assertTrue(layout.aircraft.y < layout.pad.y)
+        assertEquals(20f, layout.yawDeg, 0.01f)
+    }
+
+    @Test
     fun theHorizonStaysLevel() {
         val level = horizonEnds(1000f, 500f, gimbalDeg = 0f, CAMERA_FOV_H_RADIANS)
         assertEquals(250f, level.centerY, 0.5f)
