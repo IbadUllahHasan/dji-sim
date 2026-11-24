@@ -108,6 +108,31 @@ class StickFrameTest {
         assertEquals(true, StickFrame.returningHome(buttonReply(0x3080)))
     }
 
+    @Test
+    fun functionAndPowerStayOffTheModeAndReturnBits() {
+        assertEquals(true, StickFrame.functionDown(buttonReply(0x0002)))
+        assertEquals(false, StickFrame.powerDown(buttonReply(0x0002)))
+        assertEquals(true, StickFrame.powerDown(buttonReply(0x0001)))
+        assertEquals(false, StickFrame.functionDown(buttonReply(0x0001)))
+        assertEquals(SpeedMode.SPORT, StickFrame.flightMode(buttonReply(0x0003)))
+        assertEquals(false, StickFrame.returningHome(buttonReply(0x0003)))
+        assertEquals(false, StickFrame.functionDown(buttonReply(0x2080)))
+        assertEquals(false, StickFrame.powerDown(buttonReply(0x2080)))
+        assertEquals(SpeedMode.CINE, StickFrame.flightMode(buttonReply(0x2080)))
+        assertNull(StickFrame.functionDown(StickFrame.reply(1024, 1024, 1024, 1024, 1024)))
+        assertNull(StickFrame.powerDown(StickFrame.reply(1024, 1024, 1024, 1024, 1024)))
+    }
+
+    @Test
+    fun aHeldButtonFiresOnce() {
+        val edge = PressEdge()
+        assertEquals(false, edge.rising(false))
+        assertEquals(true, edge.rising(true))
+        assertEquals(false, edge.rising(true))
+        assertEquals(false, edge.rising(false))
+        assertEquals(true, edge.rising(true))
+    }
+
     private fun buttonReply(bits: Int): ByteArray {
         val payload = ByteArray(45)
         payload[17] = ((bits ushr 8) and 0xFF).toByte()

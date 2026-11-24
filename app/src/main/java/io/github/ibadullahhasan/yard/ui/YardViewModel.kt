@@ -3,6 +3,7 @@ package io.github.ibadullahhasan.yard.ui
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -39,6 +40,10 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
     var phase by mutableStateOf<LinkPhase>(LinkPhase.NoDevice)
         private set
     internal var map by mutableStateOf(FlightMap.YARD)
+        private set
+
+    /** Each function press. The screen toggles the sidebar from this count. */
+    var functionPresses by mutableIntStateOf(0)
         private set
 
     /** Latest raw stick sample from the controller, before the sideways fixes. */
@@ -103,6 +108,14 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onRemoteReturn(returning: Boolean) {
         returnHome = returning
+    }
+
+    fun onRemoteFunction() {
+        functionPresses += 1
+    }
+
+    fun onRemotePower() {
+        reset()
     }
 
     fun toggleReturnHome() {

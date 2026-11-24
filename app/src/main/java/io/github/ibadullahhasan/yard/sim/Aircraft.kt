@@ -59,8 +59,8 @@ object Aircraft {
     const val EXPO = 0.3f
 
     /**
-     * GPS hold and return-to-home only. A Sport stop from 16 m/s is about 30 m.
-     * Forward flight does not use this; a bank accelerates at g*tan(tilt).
+     * Return-to-home approach only. A stop from 16 m/s at this rate is about 30 m.
+     * A centered stick uses the mode brake, which is stronger than that mode's bank.
      */
     const val DECEL = 4.3f
 
@@ -80,12 +80,14 @@ object Aircraft {
         val down: Float,
         val yawDeg: Float,
         val tiltDeg: Float,
+        /** Centered-stick stop. Stronger than g*tan(tilt). Cine is the gentlest. */
+        val brake: Float,
     )
 
     private fun caps(mode: SpeedMode): Caps = when (mode) {
-        SpeedMode.CINE -> Caps(6f, 2f, 1.5f, 30f, 15f)
-        SpeedMode.NORMAL -> Caps(10f, 3f, 3f, 60f, 25f)
-        SpeedMode.SPORT -> Caps(16f, 5f, 3.5f, 130f, 35f)
+        SpeedMode.CINE -> Caps(6f, 2f, 1.5f, 30f, 15f, brake = 3.2f)
+        SpeedMode.NORMAL -> Caps(10f, 3f, 3f, 60f, 25f, brake = 5.4f)
+        SpeedMode.SPORT -> Caps(16f, 5f, 3.5f, 130f, 35f, brake = 8f)
     }
 
     fun step(state: AircraftState, command: FlightCommand, dtSeconds: Float): AircraftState {
@@ -113,7 +115,7 @@ object Aircraft {
         val (vx, vz) = if (home != null) {
             approach(state.vx, state.vz, home.vx, home.vz, DECEL * dt)
         } else {
-            stickHorizontal(state, pitch, roll, pitchIn == 0f && rollIn == 0f, limits.horizontal, dt)
+            stickHorizontal(state, pitch, roll, pitchIn == 0f && rollIn == 0f, limits.horizontal, limits.brake, dt)
         }
 
         val targetVy = if (home != null) {
@@ -172,7 +174,7 @@ object Aircraft {
 
     /**
      * Bank acceleration is g*tan(tilt) along the right stick.
-     * A centered right stick levels via [slewAttitude] and brakes to a GPS hover at [DECEL].
+     * A centered right stick levels via [slewAttitude] and brakes harder than that bank.
      */
     private fun stickHorizontal(
         state: AircraftState,
@@ -180,13 +182,14 @@ object Aircraft {
         rollDeg: Float,
         stickCentered: Boolean,
         cap: Float,
+        brake: Float,
         dt: Float,
     ): Pair<Float, Float> {
         val (ax, az) = bankAccel(pitchDeg, rollDeg, state.yawDeg)
         var vx = state.vx + ax * dt
         var vz = state.vz + az * dt
         if (stickCentered) {
-            val held = approach(vx, vz, 0f, 0f, DECEL * dt)
+            val held = approach(vx, vz, 0f, 0f, brake * dt)
             vx = held.first
             vz = held.second
         }

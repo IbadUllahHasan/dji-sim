@@ -68,13 +68,38 @@ class AircraftTest {
     }
 
     @Test
-    fun sportFrom16MetersPerSecondStopsInAbout30Meters() {
-        var state = AircraftState.start().copy(y = 10f, vx = 16f)
-        repeat(600) {
-            state = Aircraft.step(state, FlightCommand(mode = SpeedMode.SPORT), 0.01f)
+    fun sportFrom16MetersPerSecondStopsInAbout16Meters() {
+        val sport = stopFrom(16f, SpeedMode.SPORT)
+        assertTrue(hypot(sport.vx, sport.vz) < 0.1f)
+        assertTrue("distance was ${sport.x}", sport.x in 15.5f..16.5f)
+    }
+
+    @Test
+    fun cineBrakesSmootherThanNormalAndSport() {
+        val sport = stopFrom(5f, SpeedMode.SPORT)
+        val normal = stopFrom(5f, SpeedMode.NORMAL)
+        val cine = stopFrom(5f, SpeedMode.CINE)
+        assertTrue(hypot(sport.vx, sport.vz) < 0.1f)
+        assertTrue("sport ${sport.x} normal ${normal.x} cine ${cine.x}", sport.x < normal.x && normal.x < cine.x)
+    }
+
+    @Test
+    fun aCenteredStickStopsFasterThanAFullStickSpeedsUp() {
+        val dt = 0.02f
+        val steps = 50
+        for (mode in SpeedMode.entries) {
+            var speeding = AircraftState.start().copy(y = 10f)
+            var stopping = AircraftState.start().copy(y = 10f, vz = 12f)
+            val full = FlightCommand(pitch = 1f, mode = mode)
+            val center = FlightCommand(mode = mode)
+            repeat(steps) {
+                speeding = Aircraft.step(speeding, full, dt)
+                stopping = Aircraft.step(stopping, center, dt)
+            }
+            val gained = hypot(speeding.vx, speeding.vz)
+            val lost = 12f - hypot(stopping.vx, stopping.vz)
+            assertTrue("$mode gained $gained lost $lost", lost > gained)
         }
-        assertTrue(hypot(state.vx, state.vz) < 0.1f)
-        assertTrue("distance was ${state.x}", state.x in 28.5f..31f)
     }
 
     @Test
@@ -169,6 +194,14 @@ class AircraftTest {
         }
         assertTrue(state.gimbalDeg > -90f)
         assertTrue(state.gimbalDeg <= 0f)
+    }
+
+    private fun stopFrom(speed: Float, mode: SpeedMode): AircraftState {
+        var state = AircraftState.start().copy(y = 10f, vx = speed)
+        repeat(800) {
+            state = Aircraft.step(state, FlightCommand(mode = mode), 0.01f)
+        }
+        return state
     }
 
     private fun fly(mode: SpeedMode): Float {

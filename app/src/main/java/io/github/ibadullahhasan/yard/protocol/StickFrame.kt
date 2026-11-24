@@ -27,6 +27,16 @@ object StickFrame {
     private const val MODE_CINE = 0x20
     private const val RETURN_HOME = 0x80
 
+    /** Fn, byte 29. The same button word the public RC reader names "fn". */
+    private const val FUNCTION = 0x02
+
+    /**
+     * Aircraft power is not named on this word. The public reader lists Fn 0x02,
+     * photo/video 0x04, shutter 0x60, and return-to-home 0x80. 0x01 is the lowest
+     * bit those leave free, so one press here is the aircraft power.
+     */
+    private const val POWER = 0x01
+
     /**
      * Default map from the public reader: right horizontal at 13, right vertical at 16,
      * left vertical at 19, left horizontal at 22, wheel at 25. Those labels disagreed
@@ -70,6 +80,17 @@ object StickFrame {
     fun returningHome(frame: ByteArray): Boolean? {
         if (buttonReplyWord(frame) == null) return null
         return (frame[29].toInt() and RETURN_HOME) != 0
+    }
+
+    /** Fn press on byte 29. Null when this frame is not a button reply. */
+    fun functionDown(frame: ByteArray): Boolean? = buttonBit(frame, FUNCTION)
+
+    /** Aircraft-power press on byte 29. Null when this frame is not a button reply. */
+    fun powerDown(frame: ByteArray): Boolean? = buttonBit(frame, POWER)
+
+    private fun buttonBit(frame: ByteArray, mask: Int): Boolean? {
+        if (buttonReplyWord(frame) == null) return null
+        return (frame[29].toInt() and mask) != 0
     }
 
     private fun buttonReplyWord(frame: ByteArray): Int? {
