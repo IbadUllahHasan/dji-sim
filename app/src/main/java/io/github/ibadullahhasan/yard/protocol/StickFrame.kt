@@ -31,13 +31,6 @@ object StickFrame {
     private const val FUNCTION = 0x02
 
     /**
-     * Aircraft power is not named on this word. The public reader lists Fn 0x02,
-     * photo/video 0x04, shutter 0x60, and return-to-home 0x80. 0x01 is the lowest
-     * bit those leave free, so one press here is the aircraft power.
-     */
-    private const val POWER = 0x01
-
-    /**
      * Default map from the public reader: right horizontal at 13, right vertical at 16,
      * left vertical at 19, left horizontal at 22, wheel at 25. Those labels disagreed
      * with themselves, so this is a starting guess, not a measured stick.
@@ -85,8 +78,16 @@ object StickFrame {
     /** Fn press on byte 29. Null when this frame is not a button reply. */
     fun functionDown(frame: ByteArray): Boolean? = buttonBit(frame, FUNCTION)
 
-    /** Aircraft-power press on byte 29. Null when this frame is not a button reply. */
-    fun powerDown(frame: ByteArray): Boolean? = buttonBit(frame, POWER)
+    /**
+     * Aircraft power is not a named bit on this reply. The same reader that names
+     * Fn 0x02, photo/video 0x04, shutter 0x60, and return-to-home 0x80 says the
+     * power button is not in the packet. A button frame is therefore not a power press.
+     * Null when this frame is not a button reply.
+     */
+    fun powerDown(frame: ByteArray): Boolean? {
+        if (buttonReplyWord(frame) == null) return null
+        return false
+    }
 
     private fun buttonBit(frame: ByteArray, mask: Int): Boolean? {
         if (buttonReplyWord(frame) == null) return null

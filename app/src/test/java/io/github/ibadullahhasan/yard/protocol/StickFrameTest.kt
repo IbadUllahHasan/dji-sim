@@ -112,7 +112,10 @@ class StickFrameTest {
     fun functionAndPowerStayOffTheModeAndReturnBits() {
         assertEquals(true, StickFrame.functionDown(buttonReply(0x0002)))
         assertEquals(false, StickFrame.powerDown(buttonReply(0x0002)))
-        assertEquals(true, StickFrame.powerDown(buttonReply(0x0001)))
+        assertEquals(false, StickFrame.powerDown(buttonReply(0x0001)))
+        assertEquals(false, StickFrame.powerDown(buttonReply(0x0004)))
+        assertEquals(false, StickFrame.powerDown(buttonReply(0x0060)))
+        assertEquals(false, StickFrame.powerDown(buttonReply(0x0080)))
         assertEquals(false, StickFrame.functionDown(buttonReply(0x0001)))
         assertEquals(SpeedMode.SPORT, StickFrame.flightMode(buttonReply(0x0003)))
         assertEquals(false, StickFrame.returningHome(buttonReply(0x0003)))
