@@ -138,15 +138,6 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
         touch = Axes.center()
     }
 
-    /** Drag on the picture. Yaw orbits. The wheel switch reverses the gimbal slide. */
-    fun dragLook(yawDeltaDeg: Float, gimbalDeltaDeg: Float) {
-        aircraft = aircraft.copy(
-            yawDeg = wrapDegrees(aircraft.yawDeg + yawDeltaDeg),
-            gimbalDeg = (aircraft.gimbalDeg + gimbalDragDelta(gimbalDeltaDeg, axisMap.invertWheel))
-                .coerceIn(-90f, 0f),
-        )
-    }
-
     /** Opens the settings sidebar. The flight screen can call this. */
     fun openSidebar() {
         sidebarOpen = true
