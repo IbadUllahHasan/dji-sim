@@ -428,8 +428,13 @@ class YardScreenTest {
     }
 
     @Test
-    fun wheelBackwardsReversesGimbalDrag() {
-        assertEquals(4f, gimbalDragDelta(4f, invertWheel = false), 0.001f)
-        assertEquals(-4f, gimbalDragDelta(4f, invertWheel = true), 0.001f)
+    fun aFingerOnThePictureDoesNotYawOrTilt() {
+        val flying = AircraftState.start().copy(x = 3f, y = 6f, z = 5f, yawDeg = 25f, gimbalDeg = -40f)
+        val held = poseAfterPictureDrag(flying, yawDeltaDeg = 30f, gimbalDeltaDeg = 12f, invertWheel = false)
+        val reversed = poseAfterPictureDrag(flying, yawDeltaDeg = -18f, gimbalDeltaDeg = 9f, invertWheel = true)
+        assertEquals(flying, held)
+        assertEquals(flying, reversed)
+        assertEquals(25f, held.yawDeg, 0.001f)
+        assertEquals(-40f, held.gimbalDeg, 0.001f)
     }
 }

@@ -180,8 +180,14 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit, onDisconnect: () -> Uni
         val world = builtWorld(model.map)
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             Canvas(Modifier.fillMaxSize()) {
-                drawFlightPicture(model.aircraft, world)
-                val craft = model.aircraft
+                // A finger on this picture is not yaw or tilt.
+                val craft = poseAfterPictureDrag(
+                    model.aircraft,
+                    yawDeltaDeg = 0f,
+                    gimbalDeltaDeg = 0f,
+                    invertWheel = model.axisMap.invertWheel,
+                )
+                drawFlightPicture(craft, world)
                 val homeCam = cameraPoint(
                     craft.homeX,
                     0.02f,
@@ -196,25 +202,6 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit, onDisconnect: () -> Uni
                     val arrow = homeArrow(homeCam, size.width, size.height, CAMERA_FOV_H_RADIANS)
                     if (arrow != null) drawHomeArrow(arrow)
                 }
-            }
-            if (!model.sidebarOpen) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown()
-                                var last = down.position
-                                drag(down.id) { change ->
-                                    val dx = change.position.x - last.x
-                                    val dy = change.position.y - last.y
-                                    last = change.position
-                                    model.dragLook(dx * 0.28f, dy * 0.14f)
-                                    if (change.positionChange() != Offset.Zero) change.consume()
-                                }
-                            }
-                        },
-                )
             }
             FlightHud(
                 model = model,

@@ -98,15 +98,18 @@ internal fun openingAircraft(homeX: Float, homeZ: Float): AircraftState = Aircra
     homeZ = homeZ,
 )
 
-internal fun gimbalDragDelta(deltaDeg: Float, invertWheel: Boolean): Float =
-    if (invertWheel) -deltaDeg else deltaDeg
-
-internal fun wrapDegrees(deg: Float): Float {
-    var value = deg % 360f
-    if (value > 180f) value -= 360f
-    if (value < -180f) value += 360f
-    return value
-}
+/**
+ * A finger on the flight picture does not yaw or tilt.
+ * [yawDeltaDeg], [gimbalDeltaDeg], and [invertWheel] are ignored.
+ * The remote and the on-screen sticks move the aircraft and the gimbal.
+ */
+@Suppress("UNUSED_PARAMETER")
+internal fun poseAfterPictureDrag(
+    state: AircraftState,
+    yawDeltaDeg: Float,
+    gimbalDeltaDeg: Float,
+    invertWheel: Boolean,
+): AircraftState = state
 
 internal fun builtWorld(map: FlightMap): BuiltWorld = when (map) {
     FlightMap.YARD -> yardWorld
