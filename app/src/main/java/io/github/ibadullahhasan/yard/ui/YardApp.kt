@@ -307,7 +307,6 @@ private fun FlightHud(
         )
         StickPad(
             remoteDriving = model.remoteDriving,
-            label = "Left  up/down and turn",
             horizontal = sticks.leftX,
             vertical = sticks.leftY,
             onChange = { x, y -> model.onTouch(model.touch.copy(leftX = x, leftY = y)) },
@@ -316,7 +315,6 @@ private fun FlightHud(
         )
         StickPad(
             remoteDriving = model.remoteDriving,
-            label = "Right  move",
             horizontal = sticks.rightX,
             vertical = sticks.rightY,
             onChange = { x, y -> model.onTouch(model.touch.copy(rightX = x, rightY = y)) },
@@ -653,7 +651,6 @@ private fun statusPillColor(phase: LinkPhase, pace: Pace): Color = when {
 @Composable
 private fun StickPad(
     remoteDriving: Boolean,
-    label: String,
     horizontal: Float,
     vertical: Float,
     onChange: (Float, Float) -> Unit,
@@ -661,55 +658,52 @@ private fun StickPad(
     modifier: Modifier,
 ) {
     val enabled = !remoteDriving
-    Column(modifier.alpha(stickPadAlpha(remoteDriving)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = Color.White)
-        Box(
-            Modifier
-                .padding(top = 4.dp)
-                .size(stickPadSize(remoteDriving))
-                .background(Color(0x66101418), CircleShape)
-                .border(2.dp, Color.White, CircleShape)
-                .then(
-                    if (!enabled) {
-                        Modifier
-                    } else {
-                        Modifier.pointerInput(Unit) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown()
-                                fun report(x: Float, y: Float) {
-                                    val cx = size.width / 2f
-                                    val cy = size.height / 2f
-                                    val radius = min(size.width, size.height) / 2f
-                                    var dx = (x - cx) / radius
-                                    var dy = (cy - y) / radius
-                                    val mag = hypot(dx, dy)
-                                    if (mag > 1f) {
-                                        dx /= mag
-                                        dy /= mag
-                                    }
-                                    onChange(dx, dy)
+    Box(
+        modifier
+            .alpha(stickPadAlpha(remoteDriving))
+            .size(stickPadSize(remoteDriving))
+            .background(Color(0x66101418), CircleShape)
+            .border(2.dp, Color.White, CircleShape)
+            .then(
+                if (!enabled) {
+                    Modifier
+                } else {
+                    Modifier.pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            fun report(x: Float, y: Float) {
+                                val cx = size.width / 2f
+                                val cy = size.height / 2f
+                                val radius = min(size.width, size.height) / 2f
+                                var dx = (x - cx) / radius
+                                var dy = (cy - y) / radius
+                                val mag = hypot(dx, dy)
+                                if (mag > 1f) {
+                                    dx /= mag
+                                    dy /= mag
                                 }
-                                report(down.position.x, down.position.y)
-                                drag(down.id) { change ->
-                                    val next = change.position
-                                    report(next.x, next.y)
-                                    if (change.positionChange() != Offset.Zero) change.consume()
-                                }
-                                onRelease()
+                                onChange(dx, dy)
                             }
+                            report(down.position.x, down.position.y)
+                            drag(down.id) { change ->
+                                val next = change.position
+                                report(next.x, next.y)
+                                if (change.positionChange() != Offset.Zero) change.consume()
+                            }
+                            onRelease()
                         }
-                    },
-                ),
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                val inset = if (remoteDriving) 12.dp.toPx() else 20.dp.toPx()
-                val travel = min(size.width, size.height) / 2f - inset
-                val knob = Offset(cx + horizontal * travel, cy - vertical * travel)
-                drawLine(Color.White.copy(alpha = 0.7f), Offset(cx, cy), knob, strokeWidth = 4f)
-                drawCircle(Color.White, radius = if (remoteDriving) 11.dp.toPx() else 18.dp.toPx(), center = knob)
-            }
+                    }
+                },
+            ),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val inset = if (remoteDriving) 12.dp.toPx() else 20.dp.toPx()
+            val travel = min(size.width, size.height) / 2f - inset
+            val knob = Offset(cx + horizontal * travel, cy - vertical * travel)
+            drawLine(Color.White.copy(alpha = 0.7f), Offset(cx, cy), knob, strokeWidth = 4f)
+            drawCircle(Color.White, radius = if (remoteDriving) 11.dp.toPx() else 18.dp.toPx(), center = knob)
         }
     }
 }
