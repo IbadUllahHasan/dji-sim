@@ -359,6 +359,70 @@ class YardScreenTest {
     }
 
     @Test
+    fun anOffMapHomeArrowStaysInsideTheMinimap() {
+        val size = 80f
+        val margin = 8f
+        val layout = minimapLayout(
+            aircraftX = 300f,
+            aircraftZ = 0f,
+            yawDeg = 90f,
+            homeX = 0f,
+            homeZ = 0f,
+            sizePx = size,
+            marginPx = margin,
+        )
+        assertTrue(layout.pad.offMap)
+        assertTrue(layout.pad.outX < 0f)
+        val origin = minimapOrigin(size, size)
+        val arrow = mapEdgeArrow(
+            layout.pad.x + origin.x,
+            layout.pad.y + origin.y,
+            layout.pad.outX,
+            layout.pad.outY,
+            size,
+            size,
+        )
+        assertTrue(arrow.inside(size, size))
+        assertTrue(arrow.tipX < layout.pad.x)
+        assertTrue(arrow.tipX >= 0f)
+        val along = layout.pad.outX * (arrow.tipX - (arrow.leftX + arrow.rightX) / 2f) +
+            layout.pad.outY * (arrow.tipY - (arrow.leftY + arrow.rightY) / 2f)
+        assertTrue(along > 2f)
+    }
+
+    @Test
+    fun anOffMapAircraftArrowStaysInsideTheMinimap() {
+        val width = 120f
+        val height = 80f
+        val layout = minimapLayout(
+            aircraftX = 300f,
+            aircraftZ = 40f,
+            yawDeg = 15f,
+            homeX = 0f,
+            homeZ = 0f,
+            sizePx = minOf(width, height),
+            marginPx = 8f,
+        )
+        val origin = minimapOrigin(width, height)
+        for (mark in listOf(layout.aircraft, layout.pad)) {
+            assertTrue(mark.offMap)
+            val arrow = mapEdgeArrow(
+                mark.x + origin.x,
+                mark.y + origin.y,
+                mark.outX,
+                mark.outY,
+                width,
+                height,
+            )
+            assertTrue(arrow.inside(width, height))
+            val along = mark.outX * (arrow.tipX - (arrow.leftX + arrow.rightX) / 2f) +
+                mark.outY * (arrow.tipY - (arrow.leftY + arrow.rightY) / 2f)
+            assertTrue(along > 2f)
+        }
+        assertEquals(15f, layout.yawDeg, 0.01f)
+    }
+
+    @Test
     fun aShortHopLeavesBothMarksOffTheEdge() {
         val layout = minimapLayout(
             aircraftX = 4f,
