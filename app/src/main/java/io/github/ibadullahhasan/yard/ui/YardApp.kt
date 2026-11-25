@@ -99,7 +99,7 @@ internal const val JOYSTICK_LOGIC_OPENS_EXPANDED = false
 internal const val MINIMAP_HALF_METERS = 36f
 
 internal val ScreenChangelog = listOf(
-    "Settings were on the picture. They slide in from the right over a grey scrim.",
+    "Settings were on the picture. They now slide in from the right with the flight picture still visible and no grey cover.",
     "Connect was in a bar. It is Not connected in red, or Connected in the Live green.",
     "A live link used to drop at once. It now asks before it drops.",
     "The version was 1.0 and hidden. 1.2 is grey at the bottom and opens this list.",
