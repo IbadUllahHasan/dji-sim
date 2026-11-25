@@ -104,7 +104,7 @@ internal fun sidebarWidth(screenWidth: Dp): Dp {
 }
 
 /** Grey at the bottom of the sidebar. Goes up by 0.1 on every apk. */
-internal const val APP_VERSION = "1.2"
+internal const val APP_VERSION = "1.3"
 
 /** Landscape width, in dp, of a wide phone such as an S23 Ultra. */
 internal const val WIDE_PHONE_WIDTH_DP = 800
@@ -131,6 +131,7 @@ internal val ScreenChangelog = listOf(
     "The function button did not open settings. It now opens and closes them.",
     "Aircraft power did not reset. One camera-mode press now resets.",
     "Joystick logic had no arrow; it now has a dropdown arrow.",
+    "The screen had these checklist lines apart. They are now together.",
 )
 private val Pole = Color(0xFFF2C14E)
 private val Pad = Color(0xFFF4F1EA)
