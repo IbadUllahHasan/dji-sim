@@ -286,6 +286,9 @@ class YardScreenTest {
         assertFalse(JOYSTICK_LOGIC_OPENS_EXPANDED)
         assertEquals("1.2", APP_VERSION)
         assertTrue(ScreenChangelog.size >= 8)
+        assertTrue(ScreenChangelog.none { it.contains('\n') || it.length > 120 })
+        assertTrue(ScreenChangelog.any { it.contains("1.2 is grey at the bottom") })
+        assertTrue(ScreenChangelog.none { it.contains("The version is 1.1") })
         assertEquals(
             "Joystick logic had no arrow; it now has a dropdown arrow.",
             ScreenChangelog.last(),

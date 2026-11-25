@@ -83,6 +83,7 @@ internal val NotConnectedRed = Color(0xFFE10600)
 /** Grey cover over the picture while settings are open. */
 internal val SidebarScrim = Color(0xB38E949B)
 
+/** Grey at the bottom of the sidebar. Goes up by 0.1 on every apk. */
 internal const val APP_VERSION = "1.2"
 
 /** Landscape width, in dp, of a wide phone such as an S23 Ultra. */
@@ -98,15 +99,17 @@ internal const val JOYSTICK_LOGIC_OPENS_EXPANDED = false
 internal const val MINIMAP_HALF_METERS = 36f
 
 internal val ScreenChangelog = listOf(
-    "Settings slide in from the right over a grey scrim.",
-    "Connect is Not connected in red, and Connected in the Live green. A live link asks before it drops.",
-    "The version is 1.1. It sits at the bottom of settings and opens this list.",
-    "The status and navigation bars are hidden, and the top readout sits higher.",
-    "The phone stays landscape.",
-    "The left readout sits further left on a wide phone.",
-    "Joystick logic starts collapsed.",
-    "The aircraft and the pad stay inside the map, with a short arrow toward whichever is off it.",
-    "The function button opens and closes settings. One aircraft power press resets.",
+    "Settings were on the picture. They slide in from the right over a grey scrim.",
+    "Connect was in a bar. It is Not connected in red, or Connected in the Live green.",
+    "A live link used to drop at once. It now asks before it drops.",
+    "The version was 1.0 and hidden. 1.2 is grey at the bottom and opens this list.",
+    "The status and navigation bars were on screen. They are hidden, and the top readout sits higher.",
+    "The phone could leave landscape. It stays landscape.",
+    "The left readout had a wide gap on a wide phone. It sits further left.",
+    "Joystick logic was open. It starts collapsed.",
+    "The map arrow could leave the map. Aircraft and pad stay inside, with a short arrow out.",
+    "The function button did not open settings. It now opens and closes them.",
+    "Aircraft power did not reset. One camera-mode press now resets.",
     "Joystick logic had no arrow; it now has a dropdown arrow.",
 )
 private val Pole = Color(0xFFF2C14E)
@@ -764,8 +767,13 @@ private fun SettingsSidebar(
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+    Column(
+        Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -854,12 +862,14 @@ private fun SettingsSidebar(
             Toggle("Swap sideways and forward on the right stick", map.swapRightAxes) { model.updateMap(map.copy(swapRightAxes = it)) }
             Toggle("Swap the two sticks", map.swapSticks) { model.updateMap(map.copy(swapSticks = it)) }
         }
+    }
         Text(
             APP_VERSION,
             color = Muted,
             modifier = Modifier
-                .padding(top = 16.dp, bottom = 8.dp)
-                .clickable(onClickLabel = "What changed", onClick = onChangelog),
+                .align(Alignment.CenterHorizontally)
+                .clickable(onClickLabel = "What changed", onClick = onChangelog)
+                .padding(top = 8.dp, bottom = 4.dp),
         )
     }
     }
