@@ -591,6 +591,89 @@ internal fun minimapPoint(
     )
 }
 
+internal data class MapOrigin(val x: Float, val y: Float)
+
+/** The square window sits in the middle when the minimap canvas is not square. */
+internal fun minimapOrigin(width: Float, height: Float): MapOrigin {
+    val side = min(width, height)
+    return MapOrigin((width - side) / 2f, (height - side) / 2f)
+}
+
+/**
+ * A short arrow on the minimap edge. The tip points along [outX]/[outY],
+ * toward where a clamped mark really is, and every vertex stays inside the canvas.
+ */
+internal data class MapEdgeArrow(
+    val tipX: Float,
+    val tipY: Float,
+    val leftX: Float,
+    val leftY: Float,
+    val rightX: Float,
+    val rightY: Float,
+) {
+    fun inside(width: Float, height: Float): Boolean =
+        listOf(tipX to tipY, leftX to leftY, rightX to rightY).all { (px, py) ->
+            px >= -0.01f && py >= -0.01f && px <= width + 0.01f && py <= height + 0.01f
+        }
+}
+
+internal fun mapEdgeArrow(
+    x: Float,
+    y: Float,
+    outX: Float,
+    outY: Float,
+    width: Float,
+    height: Float,
+    length: Float = 6.5f,
+    wing: Float = 2.5f,
+    inset: Float = 1.5f,
+): MapEdgeArrow {
+    val span = hypot(outX, outY).coerceAtLeast(1e-4f)
+    val ux = outX / span
+    val uy = outY / span
+    val room = outwardRoom(x, y, ux, uy, width, height, inset).coerceAtLeast(0f)
+    val reach = min(length, room)
+    val tipX = x + ux * reach
+    val tipY = y + uy * reach
+    val px = -uy
+    val py = ux
+    var usedWing = wing
+    repeat(8) {
+        val tailX = tipX - ux * reach
+        val tailY = tipY - uy * reach
+        val leftX = tailX + px * usedWing
+        val leftY = tailY + py * usedWing
+        val rightX = tailX - px * usedWing
+        val rightY = tailY - py * usedWing
+        val arrow = MapEdgeArrow(tipX, tipY, leftX, leftY, rightX, rightY)
+        if (arrow.inside(width, height)) return arrow
+        usedWing *= 0.6f
+    }
+    return MapEdgeArrow(tipX, tipY, tipX, tipY, tipX, tipY)
+}
+
+private fun outwardRoom(
+    x: Float,
+    y: Float,
+    ux: Float,
+    uy: Float,
+    width: Float,
+    height: Float,
+    inset: Float,
+): Float {
+    val roomX = when {
+        ux > 1e-4f -> (width - inset - x) / ux
+        ux < -1e-4f -> (x - inset) / -ux
+        else -> Float.POSITIVE_INFINITY
+    }
+    val roomY = when {
+        uy > 1e-4f -> (height - inset - y) / uy
+        uy < -1e-4f -> (y - inset) / -uy
+        else -> Float.POSITIVE_INFINITY
+    }
+    return min(roomX, roomY)
+}
+
 /** The window stays on the midpoint, so a long flight pins both marks to opposite edges. */
 internal fun minimapLayout(
     aircraftX: Float,

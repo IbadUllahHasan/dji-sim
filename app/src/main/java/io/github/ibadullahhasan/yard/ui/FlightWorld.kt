@@ -642,27 +642,19 @@ internal fun DrawScope.drawMiniMap(state: AircraftState, world: BuiltWorld) {
         }
     }
     val yaw = state.yawDeg * (PI.toFloat() / 180f)
-    val layout = minimapLayout(state.x, state.z, state.yawDeg, state.homeX, state.homeZ, min(w, h), 8f)
-    val ox = layout.aircraft.x + (w - min(w, h)) / 2f
-    val oy = layout.aircraft.y + (h - min(w, h)) / 2f
+    val side = min(w, h)
+    val layout = minimapLayout(state.x, state.z, state.yawDeg, state.homeX, state.homeZ, side, 8f)
+    val origin = minimapOrigin(w, h)
+    val ox = layout.aircraft.x + origin.x
+    val oy = layout.aircraft.y + origin.y
     if (layout.aircraft.offMap) {
-        drawLine(
-            Color.White,
-            Offset(ox, oy),
-            Offset(ox + layout.aircraft.outX * 10f, oy + layout.aircraft.outY * 10f),
-            1.5f,
-        )
+        drawMapEdgeArrow(ox, oy, layout.aircraft.outX, layout.aircraft.outY, w, h)
     }
     if (layout.pad.offMap) {
-        val px = layout.pad.x + (w - min(w, h)) / 2f
-        val py = layout.pad.y + (h - min(w, h)) / 2f
+        val px = layout.pad.x + origin.x
+        val py = layout.pad.y + origin.y
         drawCircle(Color.White, radius = 3f, center = Offset(px, py))
-        drawLine(
-            Color.White,
-            Offset(px, py),
-            Offset(px + layout.pad.outX * 10f, py + layout.pad.outY * 10f),
-            1.5f,
-        )
+        drawMapEdgeArrow(px, py, layout.pad.outX, layout.pad.outY, w, h)
     }
     val tip = Offset(ox + sin(yaw) * -5f, oy - cos(yaw) * 5f)
     val left = Offset(ox + sin(yaw) * 4f - cos(yaw) * 3.5f, oy + cos(yaw) * 4f - sin(yaw) * 3.5f)
@@ -674,4 +666,22 @@ internal fun DrawScope.drawMiniMap(state: AircraftState, world: BuiltWorld) {
         close()
     }
     drawPath(arrow, Color.White)
+}
+
+private fun DrawScope.drawMapEdgeArrow(
+    x: Float,
+    y: Float,
+    outX: Float,
+    outY: Float,
+    width: Float,
+    height: Float,
+) {
+    val arrow = mapEdgeArrow(x, y, outX, outY, width, height)
+    val path = Path().apply {
+        moveTo(arrow.tipX, arrow.tipY)
+        lineTo(arrow.leftX, arrow.leftY)
+        lineTo(arrow.rightX, arrow.rightY)
+        close()
+    }
+    drawPath(path, Color.White)
 }
