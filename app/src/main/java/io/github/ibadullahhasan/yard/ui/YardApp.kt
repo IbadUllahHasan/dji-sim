@@ -122,7 +122,7 @@ internal val ScreenChangelog = listOf(
     "Settings were on the picture. They now slide in from the right with the flight picture still visible and no grey cover.",
     "Connect was in a bar. It is Not connected in red, or Connected in the Live green.",
     "A live link used to drop at once. It now asks before it drops.",
-    "The version was 1.0 and hidden. 1.2 is grey at the bottom and opens this list.",
+    "The version was 1.2. It is now 1.3, grey at the bottom, and a tap opens this list.",
     "The status and navigation bars were on screen. They are hidden, and the top readout sits higher.",
     "The phone could leave landscape. It stays landscape.",
     "The left readout had a wide gap on a wide phone. It sits further left.",
