@@ -744,29 +744,6 @@ private fun SettingsSidebar(
             )
             Text("Settings", color = Color.White, fontWeight = FontWeight.Bold)
         }
-        SideHeading("Map")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            MapChip("Yard", model.map == FlightMap.YARD, Modifier.weight(1f)) { model.selectMap(FlightMap.YARD) }
-            MapChip("Park", model.map == FlightMap.PARK, Modifier.weight(1f)) { model.selectMap(FlightMap.PARK) }
-            MapChip("Block", model.map == FlightMap.BLOCK, Modifier.weight(1f)) { model.selectMap(FlightMap.BLOCK) }
-        }
-        Text(world.note, color = Color(0xFFC5D0D8), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
-        SideHeading("Connection")
-        if (cableHintVisible(model.phase)) {
-            Text(CableHint, color = Color.White, style = MaterialTheme.typography.bodySmall)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            val cue = statusCue(model.phase, model.pace)
-            StatusChip("Live", cue == "Live", Modifier.weight(1f))
-            StatusChip("Slow", cue == "Slow", Modifier.weight(1f))
-            StatusChip("Silent", cue == "Silent", Modifier.weight(1f))
-        }
-        Text(
-            statusWord(model.phase, model.pace),
-            color = Color(0xFFC5D0D8),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 8.dp),
-        )
         Button(
             onClick = {
                 if (connectPressAsksBeforeDisconnect(model.phase)) onAskDisconnect() else onConnect()
@@ -777,20 +754,13 @@ private fun SettingsSidebar(
                 contentColor = Color.White,
             ),
         ) { Text(connectLabel(model.phase)) }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Remote driving", color = Color.White)
-            Text(if (model.remoteDriving) "On" else "Off", color = Color.White, fontWeight = FontWeight.SemiBold)
+        SideHeading("Map")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            MapChip("Yard", model.map == FlightMap.YARD, Modifier.weight(1f)) { model.selectMap(FlightMap.YARD) }
+            MapChip("Park", model.map == FlightMap.PARK, Modifier.weight(1f)) { model.selectMap(FlightMap.PARK) }
+            MapChip("Block", model.map == FlightMap.BLOCK, Modifier.weight(1f)) { model.selectMap(FlightMap.BLOCK) }
         }
-        Text(
-            "On, the pads shrink and fade and ignore drags. Off, they stay full size.",
-            color = Color(0xFFC5D0D8),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 8.dp),
-        )
+        Text(world.note, color = Color(0xFFC5D0D8), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
         SideHeading("Joystick logic")
         Row(
             Modifier
@@ -879,19 +849,6 @@ private fun MapChip(label: String, selected: Boolean, modifier: Modifier, onClic
         modifier = modifier
             .background(if (selected) Color.White else Color(0xFF2A2A2E), RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 7.dp),
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-    )
-}
-
-@Composable
-private fun StatusChip(label: String, selected: Boolean, modifier: Modifier) {
-    Text(
-        label,
-        color = if (selected) Ink else Color.White,
-        fontWeight = FontWeight.SemiBold,
-        modifier = modifier
-            .background(if (selected) Color.White else Color(0xFF2A2A2E), RoundedCornerShape(8.dp))
             .padding(vertical = 7.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
