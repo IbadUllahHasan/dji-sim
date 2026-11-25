@@ -1,5 +1,10 @@
 package io.github.ibadullahhasan.yard.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,6 +14,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -78,8 +85,22 @@ private val Muted = Color(0xFF9AABBA)
 internal val LiveGreen = Color(0xFF128A45)
 internal val NotConnectedRed = Color(0xFFE10600)
 
-/** Grey cover over the picture while settings are open. */
-internal val SidebarScrim = Color(0xB38E949B)
+/**
+ * Pixels the settings panel starts to the right of where it rests.
+ * A positive value is off the right edge. The flight picture is not dimmed.
+ */
+internal fun sidebarEnterOffsetPx(panelWidthPx: Int): Int = panelWidthPx.coerceAtLeast(0)
+
+/** The panel stays at most this wide so the flight picture has room beside it. */
+internal val SidebarMaxWidth = 320.dp
+
+internal const val SIDEBAR_WIDTH_FRACTION = 0.86f
+
+/** Width of the settings panel: 86% of the screen, and never more than [SidebarMaxWidth]. */
+internal fun sidebarWidth(screenWidth: Dp): Dp {
+    val fraction = screenWidth * SIDEBAR_WIDTH_FRACTION
+    return if (fraction < SidebarMaxWidth) fraction else SidebarMaxWidth
+}
 
 internal const val APP_VERSION = "1.2"
 
@@ -96,7 +117,7 @@ internal const val JOYSTICK_LOGIC_OPENS_EXPANDED = false
 internal const val MINIMAP_HALF_METERS = 36f
 
 internal val ScreenChangelog = listOf(
-    "Settings slide in from the right over a grey scrim.",
+    "The panel slides in from the right and the flight picture stays visible, with no grey cover.",
     "Connect is Not connected in red, and Connected in the Live green. A live link asks before it drops.",
     "The version is 1.1. It sits at the bottom of settings and opens this list.",
     "The status and navigation bars are hidden, and the top readout sits higher.",
@@ -178,38 +199,51 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit, onDisconnect: () -> Uni
             }
         }
         val world = builtWorld(model.map)
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            Canvas(Modifier.fillMaxSize()) {
-                // A finger on this picture is not yaw or tilt.
-                val craft = poseAfterPictureDrag(
-                    model.aircraft,
-                    yawDeltaDeg = 0f,
-                    gimbalDeltaDeg = 0f,
-                    invertWheel = model.axisMap.invertWheel,
-                )
-                drawFlightPicture(craft, world)
-                val homeCam = cameraPoint(
-                    craft.homeX,
-                    0.02f,
-                    craft.homeZ,
-                    craft.x,
-                    craft.y,
-                    craft.z,
-                    craft.yawDeg,
-                    craft.gimbalDeg,
-                )
-                if (homeCam != null) {
-                    val arrow = homeArrow(homeCam, size.width, size.height, CAMERA_FOV_H_RADIANS)
-                    if (arrow != null) drawHomeArrow(arrow)
+        Row(Modifier.fillMaxSize().background(Color.Black)) {
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                Canvas(Modifier.fillMaxSize()) {
+                    // A finger on this picture is not yaw or tilt.
+                    val craft = poseAfterPictureDrag(
+                        model.aircraft,
+                        yawDeltaDeg = 0f,
+                        gimbalDeltaDeg = 0f,
+                        invertWheel = model.axisMap.invertWheel,
+                    )
+                    drawFlightPicture(craft, world)
+                    val homeCam = cameraPoint(
+                        craft.homeX,
+                        0.02f,
+                        craft.homeZ,
+                        craft.x,
+                        craft.y,
+                        craft.z,
+                        craft.yawDeg,
+                        craft.gimbalDeg,
+                    )
+                    if (homeCam != null) {
+                        val arrow = homeArrow(homeCam, size.width, size.height, CAMERA_FOV_H_RADIANS)
+                        if (arrow != null) drawHomeArrow(arrow)
+                    }
                 }
+                FlightHud(model = model, world = world)
             }
-            FlightHud(
-                model = model,
-                world = world,
-                onConnect = onConnect,
-                onAskDisconnect = { confirmDisconnect = true },
-                onChangelog = { showChangelog = true },
-            )
+            AnimatedVisibility(
+                visible = model.sidebarOpen,
+                enter = slideInHorizontally { sidebarEnterOffsetPx(it) } +
+                    expandHorizontally(expandFrom = Alignment.End),
+                exit = slideOutHorizontally { sidebarEnterOffsetPx(it) } +
+                    shrinkHorizontally(shrinkTowards = Alignment.End),
+            ) {
+                SettingsSidebar(
+                    model,
+                    world,
+                    onConnect,
+                    onAskDisconnect = { confirmDisconnect = true },
+                    onChangelog = { showChangelog = true },
+                    onClose = model::closeSidebar,
+                    modifier = Modifier.fillMaxHeight(),
+                )
+            }
         }
         if (confirmDisconnect) {
             DisconnectDialog(
@@ -230,9 +264,6 @@ fun YardApp(model: YardViewModel, onConnect: () -> Unit, onDisconnect: () -> Uni
 private fun FlightHud(
     model: YardViewModel,
     world: BuiltWorld,
-    onConnect: () -> Unit,
-    onAskDisconnect: () -> Unit,
-    onChangelog: () -> Unit,
 ) {
     val craft = model.aircraft
     val sticks = model.sticksOnScreen()
@@ -318,23 +349,6 @@ private fun FlightHud(
                 .clickable { model.reset() }
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         )
-        if (model.sidebarOpen) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(SidebarScrim)
-                    .clickable { model.closeSidebar() },
-            )
-            SettingsSidebar(
-                model,
-                world,
-                onConnect,
-                onAskDisconnect,
-                onChangelog,
-                onClose = model::closeSidebar,
-                modifier = Modifier.align(Alignment.CenterEnd),
-            )
-        }
     }
 }
 
@@ -707,11 +721,11 @@ private fun SettingsSidebar(
 ) {
     var joystickOpen by remember { mutableStateOf(JOYSTICK_LOGIC_OPENS_EXPANDED) }
     val map = model.axisMap
+    BoxWithConstraints(modifier.fillMaxHeight()) {
     Box(
-        modifier
+        Modifier
+            .width(sidebarWidth(maxWidth))
             .fillMaxHeight()
-            .fillMaxWidth(0.86f)
-            .widthIn(max = 320.dp)
             .background(Color(0xF7161618)),
     ) {
     Box(Modifier.matchParentSize().clickable { })
@@ -815,6 +829,7 @@ private fun SettingsSidebar(
                 .padding(top = 16.dp, bottom = 8.dp)
                 .clickable(onClickLabel = "What changed", onClick = onChangelog),
         )
+    }
     }
     }
 }

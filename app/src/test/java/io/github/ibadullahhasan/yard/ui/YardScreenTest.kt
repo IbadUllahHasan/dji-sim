@@ -274,9 +274,13 @@ class YardScreenTest {
             "Joystick logic had no arrow; it now has a dropdown arrow.",
             ScreenChangelog.last(),
         )
-        assertTrue(SidebarScrim.alpha > 0.4f)
-        assertEquals(SidebarScrim.red, SidebarScrim.green, 0.08f)
-        assertEquals(SidebarScrim.green, SidebarScrim.blue, 0.08f)
+        assertEquals(320, sidebarEnterOffsetPx(320))
+        assertTrue(sidebarEnterOffsetPx(180) > 0)
+        assertEquals(0, sidebarEnterOffsetPx(0))
+        assertEquals(SidebarMaxWidth, sidebarWidth(900.dp))
+        assertTrue(sidebarWidth(900.dp) < 900.dp)
+        assertTrue(sidebarWidth(200.dp) < SidebarMaxWidth)
+        assertTrue(sidebarWidth(200.dp) < 200.dp)
     }
 
     @Test
