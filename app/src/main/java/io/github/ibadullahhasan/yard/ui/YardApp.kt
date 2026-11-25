@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -736,11 +737,10 @@ private fun SettingsSidebar(
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Back",
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable(onClick = onClose).padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
+            BackArrow(
+                Modifier
+                    .clickable(onClickLabel = "Back", onClick = onClose)
+                    .padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
             )
             Text("Settings", color = Color.White, fontWeight = FontWeight.Bold)
         }
@@ -831,6 +831,20 @@ private fun SettingsSidebar(
         )
     }
     }
+    }
+}
+
+@Composable
+private fun BackArrow(modifier: Modifier = Modifier) {
+    Canvas(modifier.size(22.dp)) {
+        val stroke = 2.dp.toPx()
+        val midY = size.height * 0.5f
+        val tipX = size.width * 0.18f
+        val tailX = size.width * 0.84f
+        val neckX = size.width * 0.46f
+        drawLine(Color.White, Offset(tipX, midY), Offset(tailX, midY), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(Color.White, Offset(tipX, midY), Offset(neckX, size.height * 0.18f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(Color.White, Offset(tipX, midY), Offset(neckX, size.height * 0.82f), strokeWidth = stroke, cap = StrokeCap.Round)
     }
 }
 
