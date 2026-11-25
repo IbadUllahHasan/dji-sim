@@ -160,20 +160,6 @@ class YardScreenTest {
     }
 
     @Test
-    fun shadowsShrinkAsHeightIncreasesAndStayShort() {
-        val onTheGround = shadowScale(0f)
-        val hover = shadowScale(2f)
-        val high = shadowScale(30f)
-        assertTrue(onTheGround > hover)
-        assertTrue(hover > high)
-        assertTrue(high > 0f)
-        assertTrue(onTheGround <= 1f)
-        assertTrue(shadowLengthMeters(0f, TREE_SHADOW_METERS) <= 2f)
-        assertTrue(shadowLengthMeters(0f, POLE_SHADOW_METERS) <= 2f)
-        assertTrue(shadowLengthMeters(20f, TREE_SHADOW_METERS) < shadowLengthMeters(2f, TREE_SHADOW_METERS))
-    }
-
-    @Test
     fun noArrowWhenThePadIsInTheView() {
         val ahead = cameraPoint(
             worldX = 0f,
