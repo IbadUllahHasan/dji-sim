@@ -70,8 +70,6 @@ class YardScreenTest {
         assertEquals("Cine", modeName(SpeedMode.CINE))
         assertEquals("Normal", modeName(SpeedMode.NORMAL))
         assertEquals("Sport", modeName(SpeedMode.SPORT))
-        assertEquals(Color.White, modeLabelColor(remoteDriving = true))
-        assertTrue(modeLabelColor(remoteDriving = false) != Color.White)
     }
 
     @Test

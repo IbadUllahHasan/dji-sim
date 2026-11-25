@@ -262,12 +262,6 @@ private fun FlightHud(
         ) {
             HomeIcon()
             Text(
-                modeName(model.mode),
-                color = modeLabelColor(model.remoteDriving),
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-            Text(
                 statusWord(model.phase, model.pace),
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
@@ -529,10 +523,6 @@ internal fun modeName(mode: SpeedMode): String = when (mode) {
     SpeedMode.NORMAL -> "Normal"
     SpeedMode.SPORT -> "Sport"
 }
-
-/** White while the remote owns the mode. A quieter color while the screen does. */
-internal fun modeLabelColor(remoteDriving: Boolean): Color =
-    if (remoteDriving) Color.White else Muted
 
 internal fun stickPadSize(remoteDriving: Boolean): Dp = if (remoteDriving) 76.dp else 128.dp
 
