@@ -74,7 +74,11 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
         val age = remoteAtMs?.let { now - it }
         val choice = Controls.choose(if (remoteAtMs != null) liveRemote else null, age, touch)
         pace = choice.pace
-        val corrected = if (choice.origin == StickOrigin.REMOTE) axisMap.apply(choice.axes) else choice.axes
+        val corrected = if (choice.origin == StickOrigin.REMOTE) {
+            axisMap.apply(choice.axes)
+        } else {
+            axisMap.touchSideways(choice.axes)
+        }
         shown = corrected
         val sticks = Controls.command(corrected)
         var command = FlightCommand(
