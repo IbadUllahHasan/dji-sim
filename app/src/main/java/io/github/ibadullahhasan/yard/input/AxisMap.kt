@@ -2,7 +2,10 @@ package io.github.ibadullahhasan.yard.input
 
 import io.github.ibadullahhasan.yard.protocol.Axes
 
-/** Corrections for a stick that feels backwards. Applied to the remote only. */
+/**
+ * Corrections for a stick that feels backwards.
+ * [apply] is the remote. [touchSideways] is the on-screen sticks, and only left and right.
+ */
 data class AxisMap(
     val invertLeftX: Boolean = false,
     val invertLeftY: Boolean = false,
@@ -34,6 +37,12 @@ data class AxisMap(
         }
         return Axes(leftX, leftY, rightX, rightY, wheel)
     }
+
+    /** On-screen sticks. The sideways toggles only. Up, down, wheel, and swaps stay put. */
+    fun touchSideways(raw: Axes): Axes = raw.copy(
+        leftX = if (invertLeftX) -raw.leftX else raw.leftX,
+        rightX = if (invertRightX) -raw.rightX else raw.rightX,
+    )
 
     /** Stick picture. Swaps still choose sideways. A backwards fix does not flip the dot. */
     fun forDisplay(raw: Axes): Axes = copy(
