@@ -884,6 +884,7 @@ private fun SettingsSidebar(
             Toggle("Swap sideways and forward on the right stick", map.swapRightAxes) { model.updateMap(map.copy(swapRightAxes = it)) }
             Toggle("Swap the two sticks", map.swapSticks) { model.updateMap(map.copy(swapSticks = it)) }
         }
+        PhysicsSettings(model)
     }
         Text(
             APP_VERSION,

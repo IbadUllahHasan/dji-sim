@@ -3,6 +3,7 @@ package io.github.ibadullahhasan.yard.ui
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,13 +12,22 @@ import io.github.ibadullahhasan.yard.input.AxisMap
 import io.github.ibadullahhasan.yard.input.Controls
 import io.github.ibadullahhasan.yard.input.Pace
 import io.github.ibadullahhasan.yard.input.StickOrigin
+import io.github.ibadullahhasan.yard.physics.ParamCatalog
+import io.github.ibadullahhasan.yard.physics.ParamId
+import io.github.ibadullahhasan.yard.physics.PhysicsMode
+import io.github.ibadullahhasan.yard.physics.PhysicsParams
+import io.github.ibadullahhasan.yard.physics.PhysicsReadout
+import io.github.ibadullahhasan.yard.physics.Simulator
+import io.github.ibadullahhasan.yard.physics.Sticks
+import io.github.ibadullahhasan.yard.physics.toCamera
 import io.github.ibadullahhasan.yard.protocol.Axes
 import io.github.ibadullahhasan.yard.sim.Aircraft
 import io.github.ibadullahhasan.yard.sim.AircraftState
-import io.github.ibadullahhasan.yard.sim.FlightCommand
 import io.github.ibadullahhasan.yard.sim.SpeedMode
 import io.github.ibadullahhasan.yard.usb.LinkPhase
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 class YardViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("yard", Context.MODE_PRIVATE)
@@ -52,6 +62,22 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
     private var remoteAtMs: Long? = null
     private var nowMs by mutableLongStateOf(0L)
 
+    internal val physicsParams = PhysicsParams(PhysicsMode.NORMAL)
+    private val simulator = Simulator(physicsParams, seed = 1L)
+    private val stickBuf = Sticks()
+    private var gimbalDeg = 0f
+    private var homeEast = 0f
+    private var homeNorth = 0f
+
+    var physicsMode by mutableStateOf(PhysicsMode.NORMAL)
+        private set
+    var unlockSpec by mutableStateOf(false)
+        private set
+    var physicsRevision by mutableIntStateOf(0)
+        private set
+    var telemetry by mutableStateOf(PhysicsReadout())
+        private set
+
     val remoteDriving: Boolean
         get() = pace == Pace.LIVE || pace == Pace.SLOW
 
@@ -81,16 +107,17 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
         }
         shown = corrected
         val sticks = Controls.command(corrected)
-        var command = FlightCommand(
-            climb = sticks.climb,
-            yaw = sticks.yaw,
-            pitch = sticks.pitch,
-            roll = sticks.roll,
-            wheel = sticks.wheel,
-            returnHome = returnHome,
-            mode = mode,
+        val dt = dtSeconds.coerceIn(0f, 0.05f)
+        if (returnHome) homeSticks() else stickBuf.set(
+            sticks.pitch.toDouble(),
+            sticks.roll.toDouble(),
+            sticks.climb.toDouble(),
+            sticks.yaw.toDouble(),
         )
-        aircraft = Aircraft.step(aircraft, command, dtSeconds.coerceIn(0f, 0.05f))
+        val wheel = Aircraft.shape(sticks.wheel)
+        gimbalDeg = (gimbalDeg + wheel * Aircraft.GIMBAL_RATE_DEG * dt).coerceIn(-90f, 0f)
+        simulator.step(dt.toDouble(), stickBuf)
+        publish()
         if (returnHome && aircraft.y <= 0.02f && hypot(aircraft.x - aircraft.homeX, aircraft.z - aircraft.homeZ) < 0.8f) {
             returnHome = false
         }
@@ -102,11 +129,56 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onRemoteMode(next: SpeedMode) {
         mode = next
+        if (physicsMode == PhysicsMode.ATTI) return
+        val mapped = physicsOf(next)
+        if (mapped != physicsMode) applyPreset(mapped)
     }
 
     fun selectMode(next: SpeedMode) {
         if (remoteDriving) return
         mode = next
+        if (physicsMode == PhysicsMode.ATTI) return
+        val mapped = physicsOf(next)
+        if (mapped != physicsMode) applyPreset(mapped)
+    }
+
+    fun selectPhysicsPreset(next: PhysicsMode) {
+        if (next == physicsMode) return
+        applyPreset(next)
+        if (next != PhysicsMode.ATTI && !remoteDriving) mode = speedOf(next)
+    }
+
+    fun allowSpecEdits(on: Boolean) {
+        unlockSpec = on
+        prefs.edit().putBoolean("phys_unlock", on).apply()
+        physicsRevision++
+    }
+
+    fun physicsValue(id: ParamId): Double = physicsParams.get(id)
+
+    fun physicsDiffers(): Boolean = physicsParams.differsFromPreset()
+
+    fun setPhysicsParam(id: ParamId, value: Double) {
+        val spec = ParamCatalog.spec(id)
+        if (physicsParams.locked(spec, unlockSpec)) return
+        if (physicsParams.get(id).isNaN()) return
+        physicsParams.set(id, value)
+        prefs.edit().putFloat("ph_${spec.key}", physicsParams.get(id).toFloat()).apply()
+        physicsRevision++
+    }
+
+    fun resetPhysicsParam(id: ParamId) {
+        physicsParams.resetOne(id)
+        prefs.edit().remove("ph_${ParamCatalog.spec(id).key}").apply()
+        physicsRevision++
+    }
+
+    fun resetPhysicsPreset() {
+        physicsParams.load(physicsMode)
+        val edit = prefs.edit()
+        for (spec in ParamCatalog.all) edit.remove("ph_${spec.key}")
+        edit.apply()
+        physicsRevision++
     }
 
     fun onRemoteReturn(returning: Boolean) {
@@ -129,17 +201,23 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
     /** Puts the aircraft back over the pad. The flight screen calls this for Reset. */
     fun reset() {
         returnHome = false
-        aircraft = AircraftState.start()
+        simulator.reset()
+        gimbalDeg = 0f
         touch = Axes.center()
+        publish()
     }
 
     internal fun selectMap(next: FlightMap) {
         val (chosen, pose) = chooseMap(map, next, aircraft)
         if (chosen == map) return
         map = chosen
-        aircraft = pose
+        homeEast = pose.homeX
+        homeNorth = pose.homeZ
+        gimbalDeg = pose.gimbalDeg
+        simulator.adoptCamera(pose.x, pose.y, pose.z, pose.yawDeg)
         returnHome = false
         touch = Axes.center()
+        publish()
     }
 
     /** Opens the settings sidebar. The flight screen can call this. */
@@ -188,5 +266,96 @@ class YardViewModel(app: Application) : AndroidViewModel(app) {
             .putBoolean("sr", map.swapRightAxes)
             .putBoolean("ss", map.swapSticks)
             .apply()
+    }
+
+    init {
+        loadPhysics()
+        publish()
+    }
+
+    private fun loadPhysics() {
+        val name = prefs.getString("phys_mode", PhysicsMode.NORMAL.name)
+        val chosen = PhysicsMode.entries.firstOrNull { it.name == name } ?: PhysicsMode.NORMAL
+        physicsParams.load(chosen)
+        physicsMode = chosen
+        if (chosen != PhysicsMode.ATTI) mode = speedOf(chosen)
+        unlockSpec = prefs.getBoolean("phys_unlock", false)
+        for (spec in ParamCatalog.all) {
+            if (!prefs.contains("ph_${spec.key}")) continue
+            physicsParams.set(spec.id, prefs.getFloat("ph_${spec.key}", 0f).toDouble())
+        }
+    }
+
+    private fun applyPreset(next: PhysicsMode) {
+        physicsMode = next
+        physicsParams.load(next)
+        val edit = prefs.edit().putString("phys_mode", next.name)
+        for (spec in ParamCatalog.all) edit.remove("ph_${spec.key}")
+        edit.apply()
+        physicsRevision++
+    }
+
+    private fun homeSticks() {
+        val dx = homeEast - simulator.state.x
+        val dy = homeNorth - simulator.state.y
+        val dist = hypot(dx, dy)
+        val speed = simulator.state.speedH()
+        if (dist < 1.2 && speed < 1.5) {
+            stickBuf.set(0.0, 0.0, if (simulator.state.z > 0.08) -0.7 else 0.0, 0.0)
+            return
+        }
+        val heading = simulator.state.psi
+        val s = sin(heading)
+        val c = cos(heading)
+        val forward = dx * s + dy * c
+        val right = dx * c - dy * s
+        val span = hypot(forward, right).coerceAtLeast(1e-3)
+        stickBuf.set(
+            (forward / span).coerceIn(-1.0, 1.0),
+            (right / span).coerceIn(-1.0, 1.0),
+            0.0,
+            0.0,
+        )
+    }
+
+    private fun publish() {
+        val pose = simulator.state.toCamera()
+        aircraft = AircraftState(
+            x = pose.x,
+            y = pose.y,
+            z = pose.z,
+            vx = pose.vx,
+            vy = pose.vy,
+            vz = pose.vz,
+            yawDeg = pose.yawDeg,
+            yawRate = pose.yawRateDeg,
+            gimbalDeg = gimbalDeg,
+            homeX = homeEast,
+            homeZ = homeNorth,
+            pitchDeg = pose.pitchDeg,
+            rollDeg = pose.rollDeg,
+        )
+        val live = simulator.state
+        telemetry = PhysicsReadout(
+            speed = live.speedH(),
+            vz = live.vz,
+            tiltDeg = live.tiltDeg,
+            yawRateDeg = Math.toDegrees(live.yawRate),
+            modeLabel = simulator.modeLabel(),
+            rpm = live.rpm,
+            thrustLimited = live.thrustLimited,
+        )
+    }
+
+    private fun physicsOf(mode: SpeedMode): PhysicsMode = when (mode) {
+        SpeedMode.SPORT -> PhysicsMode.SPORT
+        SpeedMode.NORMAL -> PhysicsMode.NORMAL
+        SpeedMode.CINE -> PhysicsMode.CINE
+    }
+
+    private fun speedOf(mode: PhysicsMode): SpeedMode = when (mode) {
+        PhysicsMode.SPORT -> SpeedMode.SPORT
+        PhysicsMode.CINE -> SpeedMode.CINE
+        PhysicsMode.ATTI, PhysicsMode.NORMAL -> SpeedMode.NORMAL
     }
 }
