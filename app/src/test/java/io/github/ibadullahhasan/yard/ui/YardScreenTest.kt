@@ -79,6 +79,10 @@ class YardScreenTest {
         assertTrue(stickPadSize(remoteDriving = true) < stickPadSize(remoteDriving = false))
         assertEquals(0.32f, stickPadAlpha(remoteDriving = true), 0.001f)
         assertEquals(1f, stickPadAlpha(remoteDriving = false), 0.001f)
+        assertEquals(38.dp, stickPadInwardShift(remoteDriving = true))
+        assertEquals(64.dp, stickPadInwardShift(remoteDriving = false))
+        assertEquals(stickPadSize(remoteDriving = true) / 2, stickPadInwardShift(remoteDriving = true))
+        assertEquals(stickPadSize(remoteDriving = false) / 2, stickPadInwardShift(remoteDriving = false))
     }
 
     @Test

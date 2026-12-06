@@ -328,13 +328,14 @@ private fun FlightHud(
             onClick = { model.toggleReturnHome() },
             modifier = Modifier.align(Alignment.TopStart).padding(top = 40.dp),
         )
+        val inward = stickPadInwardShift(model.remoteDriving)
         StickPad(
             remoteDriving = model.remoteDriving,
             horizontal = sticks.leftX,
             vertical = sticks.leftY,
             onChange = { x, y -> model.onTouch(model.touch.copy(leftX = x, leftY = y)) },
             onRelease = { model.onTouch(model.touch.copy(leftX = 0f, leftY = 0f)) },
-            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 78.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = inward, bottom = 78.dp),
         )
         StickPad(
             remoteDriving = model.remoteDriving,
@@ -342,7 +343,7 @@ private fun FlightHud(
             vertical = sticks.rightY,
             onChange = { x, y -> model.onTouch(model.touch.copy(rightX = x, rightY = y)) },
             onRelease = { model.onTouch(model.touch.copy(rightX = 0f, rightY = 0f)) },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 78.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = inward, bottom = 78.dp),
         )
         Telemetry(craft, world, Modifier.align(Alignment.BottomStart))
         Text(
@@ -529,6 +530,9 @@ internal fun modeName(mode: SpeedMode): String = when (mode) {
 }
 
 internal fun stickPadSize(remoteDriving: Boolean): Dp = if (remoteDriving) 76.dp else 128.dp
+
+/** New center sits on the inner edge of the old circle, the same distance each side of the screen. */
+internal fun stickPadInwardShift(remoteDriving: Boolean): Dp = stickPadSize(remoteDriving) / 2
 
 internal fun stickPadAlpha(remoteDriving: Boolean): Float = if (remoteDriving) 0.32f else 1f
 
