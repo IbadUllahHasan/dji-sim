@@ -875,9 +875,7 @@ private fun SettingsSidebar(
                 color = Color(0xFFC5D0D8),
                 style = MaterialTheme.typography.bodySmall,
             )
-            Toggle("Left stick sideways is backwards", map.invertLeftX) { model.updateMap(map.copy(invertLeftX = it)) }
             Toggle("Left stick up and down is backwards", map.invertLeftY) { model.updateMap(map.copy(invertLeftY = it)) }
-            Toggle("Right stick sideways is backwards", map.invertRightX) { model.updateMap(map.copy(invertRightX = it)) }
             Toggle("Right stick forward and back is backwards", map.invertRightY) { model.updateMap(map.copy(invertRightY = it)) }
             Toggle("Wheel is backwards", map.invertWheel) { model.updateMap(map.copy(invertWheel = it)) }
             Toggle("Swap sideways and forward on the left stick", map.swapLeftAxes) { model.updateMap(map.copy(swapLeftAxes = it)) }
