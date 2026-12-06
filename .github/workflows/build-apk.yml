@@ -51,6 +51,7 @@ jobs:
         uses: ncipollo/release-action@v1
         with:
           tag: yard-${{ steps.apk.outputs.version }}
+          commit: ${{ github.sha }}
           name: Yard ${{ steps.apk.outputs.version }}
           body: |
             On your Android phone, download yard-${{ steps.apk.outputs.version }}.apk from this page and open it.
