@@ -2,7 +2,9 @@ name: Build the phone app
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - cursor/default-onscreen-sideways-4e69
   workflow_dispatch:
 
 permissions:
@@ -36,17 +38,24 @@ jobs:
         run: ./gradlew :app:assembleRelease --no-daemon
 
       - name: Name the install file
-        run: cp app/build/outputs/apk/release/app-release.apk yard.apk
+        id: apk
+        run: |
+          version=$(sed -n 's/.*const val APP_VERSION = "\([^"]*\)".*/\1/p' app/src/main/java/io/github/ibadullahhasan/yard/ui/YardApp.kt)
+          test -n "$version"
+          file="yard-${version}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$file"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
 
       - name: Put the install file on the release page
         uses: ncipollo/release-action@v1
         with:
-          tag: phone
-          name: Install on your phone
+          tag: yard-${{ steps.apk.outputs.version }}
+          name: Yard ${{ steps.apk.outputs.version }}
           body: |
-            On your Android phone, download yard.apk from this page and open it.
+            On your Android phone, download yard-${{ steps.apk.outputs.version }}.apk from this page and open it.
             Allow the install when Android asks. The app icon is Yard.
-          artifacts: yard.apk
+          artifacts: ${{ steps.apk.outputs.file }}
           allowUpdates: true
           replacesArtifacts: true
           removeArtifacts: true

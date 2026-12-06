@@ -15,7 +15,7 @@ Use the USB-C port on the bottom of the remote, the charge port between the stic
 
 ## Install on your phone from GitHub
 
-The automatic build runs on GitHub. After it finishes, the install file is on the release page. On your phone, open that page, download `yard.apk`, and open the file. Allow the install when Android asks. The icon is Yard.
+The automatic build runs on GitHub. After it finishes, the install file is on the release page. The release is named Yard plus the version shown in the app, and the file is `yard-` plus that version. On your phone, open that page, download `yard-1.3.apk`, and open the file. Allow the install when Android asks. The icon is Yard.
 
 The release page, after you create the GitHub project named `dji-sim`, is:
 
@@ -28,7 +28,7 @@ git remote add github https://github.com/IbadUllahHasan/dji-sim.git
 git push -u github main
 ```
 
-GitHub signs you in the first time you push. The build starts by itself. When the yellow dot on the project page turns green, the install file is ready. Later changes on `main` rebuild it and replace that same file.
+GitHub signs you in the first time you push. The build starts by itself. When the yellow dot on the project page turns green, the install file is ready. Later changes on `main` rebuild it and replace the file on the release for that version.
 
 ## Build on this computer
 

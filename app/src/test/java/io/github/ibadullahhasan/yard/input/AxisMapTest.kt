@@ -11,7 +11,9 @@ class AxisMapTest {
     fun invertFlipsOneAxis() {
         val mapped = AxisMap(invertLeftY = true).apply(raw)
         assertEquals(0.4f, mapped.leftY, 0.001f)
-        assertEquals(raw.leftX, mapped.leftX, 0.001f)
+        assertEquals(raw.rightY, mapped.rightY, 0.001f)
+        assertEquals(-raw.leftX, mapped.leftX, 0.001f)
+        assertEquals(-raw.rightX, mapped.rightX, 0.001f)
     }
 
     @Test
@@ -24,37 +26,35 @@ class AxisMapTest {
     }
 
     @Test
-    fun sidewaysTogglesReverseOnScreenCommandsAndLeaveTheRest() {
-        val off = AxisMap().touchSideways(raw)
-        val on = AxisMap(invertLeftX = true, invertRightX = true).touchSideways(raw)
-        val offCommand = Controls.command(off)
-        val onCommand = Controls.command(on)
-        assertEquals(-offCommand.yaw, onCommand.yaw, 0.001f)
-        assertEquals(-offCommand.roll, onCommand.roll, 0.001f)
-        assertEquals(offCommand.climb, onCommand.climb, 0.001f)
-        assertEquals(offCommand.pitch, onCommand.pitch, 0.001f)
-        assertEquals(raw.leftY, on.leftY, 0.001f)
-        assertEquals(raw.rightY, on.rightY, 0.001f)
-        assertEquals(raw.wheel, on.wheel, 0.001f)
-    }
-
-    @Test
-    fun eachSidewaysToggleFlipsOnlyThatStick() {
-        val left = AxisMap(invertLeftX = true).touchSideways(raw)
-        val right = AxisMap(invertRightX = true).touchSideways(raw)
-        assertEquals(-raw.leftX, left.leftX, 0.001f)
-        assertEquals(raw.rightX, left.rightX, 0.001f)
-        assertEquals(raw.leftX, right.leftX, 0.001f)
-        assertEquals(-raw.rightX, right.rightX, 0.001f)
-        assertEquals(-raw.leftX, AxisMap(invertLeftX = true).apply(raw).leftX, 0.001f)
+    fun sidewaysStartsOppositeOnScreenAndOnTheRemote() {
+        val touched = AxisMap().touchSideways(raw)
+        val onScreen = Controls.command(touched)
+        val remoteAxes = AxisMap().apply(raw)
+        val remote = Controls.command(remoteAxes)
+        assertEquals(-raw.leftX, onScreen.yaw, 0.001f)
+        assertEquals(-raw.rightX, onScreen.roll, 0.001f)
+        assertEquals(raw.leftY, onScreen.climb, 0.001f)
+        assertEquals(raw.rightY, onScreen.pitch, 0.001f)
+        assertEquals(raw.wheel, touched.wheel, 0.001f)
+        assertEquals(-raw.leftX, remote.yaw, 0.001f)
+        assertEquals(-raw.rightX, remote.roll, 0.001f)
+        assertEquals(raw.leftY, remote.climb, 0.001f)
+        assertEquals(raw.rightY, remote.pitch, 0.001f)
+        assertEquals(raw.wheel, remoteAxes.wheel, 0.001f)
+        val flagged = AxisMap(invertLeftX = true, invertRightX = true)
+        assertEquals(-raw.leftX, flagged.apply(raw).leftX, 0.001f)
+        assertEquals(-raw.rightX, flagged.apply(raw).rightX, 0.001f)
+        assertEquals(-raw.leftX, flagged.touchSideways(raw).leftX, 0.001f)
+        assertEquals(raw.leftX, flagged.forDisplay(raw).leftX, 0.001f)
+        assertEquals(raw.rightX, flagged.forDisplay(raw).rightX, 0.001f)
     }
 
     @Test
     fun swapSticksTradesLeftAndRight() {
         val mapped = AxisMap(swapSticks = true).apply(raw)
-        assertEquals(raw.rightX, mapped.leftX, 0.001f)
+        assertEquals(-raw.rightX, mapped.leftX, 0.001f)
         assertEquals(raw.rightY, mapped.leftY, 0.001f)
-        assertEquals(raw.leftX, mapped.rightX, 0.001f)
+        assertEquals(-raw.leftX, mapped.rightX, 0.001f)
         assertEquals(raw.leftY, mapped.rightY, 0.001f)
     }
 }
