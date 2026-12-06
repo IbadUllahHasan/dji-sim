@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -58,7 +57,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.github.ibadullahhasan.yard.input.AxisMap
 import io.github.ibadullahhasan.yard.input.Pace
 import io.github.ibadullahhasan.yard.sim.AircraftState
 import io.github.ibadullahhasan.yard.sim.SpeedMode
@@ -111,9 +109,6 @@ internal const val WIDE_PHONE_WIDTH_DP = 800
 
 /** The top readout sits in the space the status bar used to take. */
 internal val TopHudPadding = 4.dp
-
-/** Joystick logic starts collapsed and opens in place. */
-internal const val JOYSTICK_LOGIC_OPENS_EXPANDED = false
 
 /** Half the minimap's world window. Farther than this, a mark sits on the edge. */
 internal const val MINIMAP_HALF_METERS = 36f
@@ -811,8 +806,6 @@ private fun SettingsSidebar(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var joystickOpen by remember { mutableStateOf(JOYSTICK_LOGIC_OPENS_EXPANDED) }
-    val map = model.axisMap
     BoxWithConstraints(modifier.fillMaxHeight()) {
     Box(
         Modifier
@@ -857,35 +850,6 @@ private fun SettingsSidebar(
             MapChip("Block", model.map == FlightMap.BLOCK, Modifier.weight(1f)) { model.selectMap(FlightMap.BLOCK) }
         }
         Text(world.note, color = Color(0xFFC5D0D8), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
-        SideHeading("Joystick logic")
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable { joystickOpen = !joystickOpen }
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (joystickOpen) "Hide joystick logic" else "Joystick logic",
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-            )
-            JoystickArrow(open = joystickOpen)
-        }
-        if (joystickOpen) {
-            Text(
-                "These change the on-screen sticks. Backwards reverses that direction. A swap trades which stick, or which way, does the job. The wheel toggle reverses dragging the picture up and down.",
-                color = Color(0xFFC5D0D8),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Toggle("Left stick up and down is backwards", map.invertLeftY) { model.updateMap(map.copy(invertLeftY = it)) }
-            Toggle("Right stick forward and back is backwards", map.invertRightY) { model.updateMap(map.copy(invertRightY = it)) }
-            Toggle("Wheel is backwards", map.invertWheel) { model.updateMap(map.copy(invertWheel = it)) }
-            Toggle("Swap sideways and forward on the left stick", map.swapLeftAxes) { model.updateMap(map.copy(swapLeftAxes = it)) }
-            Toggle("Swap sideways and forward on the right stick", map.swapRightAxes) { model.updateMap(map.copy(swapRightAxes = it)) }
-            Toggle("Swap the two sticks", map.swapSticks) { model.updateMap(map.copy(swapSticks = it)) }
-        }
         PhysicsSettings(model)
     }
         Text(
@@ -916,17 +880,6 @@ private fun BackArrow(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun JoystickArrow(open: Boolean) {
-    Canvas(Modifier.size(18.dp)) {
-        val midX = size.width * 0.5f
-        val wingY = if (open) size.height * 0.62f else size.height * 0.36f
-        val tipY = if (open) size.height * 0.34f else size.height * 0.64f
-        drawLine(Color.White, Offset(size.width * 0.22f, wingY), Offset(midX, tipY), strokeWidth = 2.dp.toPx())
-        drawLine(Color.White, Offset(midX, tipY), Offset(size.width * 0.78f, wingY), strokeWidth = 2.dp.toPx())
-    }
-}
-
-@Composable
 private fun SideHeading(title: String) {
     Text(
         title.uppercase(),
@@ -949,17 +902,6 @@ private fun MapChip(label: String, selected: Boolean, modifier: Modifier, onClic
             .padding(vertical = 7.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
-}
-
-@Composable
-private fun Toggle(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, color = Color.White, modifier = Modifier.weight(1f).padding(end = 8.dp))
-        Checkbox(checked = checked, onCheckedChange = onChecked)
-    }
 }
 
 private fun format1(value: Float): String = "%.1f".format(value)
