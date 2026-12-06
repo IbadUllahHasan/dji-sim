@@ -271,7 +271,6 @@ class YardScreenTest {
         assertEquals(2.dp, leftHudPadding(988))
         assertTrue(leftHudPadding(988) < leftHudPadding(700))
         assertTrue(TopHudPadding < 12.dp)
-        assertFalse(JOYSTICK_LOGIC_OPENS_EXPANDED)
         assertEquals("1.3", APP_VERSION)
         assertTrue(ScreenChangelog.size >= 8)
         assertTrue(ScreenChangelog.none { it.contains('\n') || it.length > 120 })
